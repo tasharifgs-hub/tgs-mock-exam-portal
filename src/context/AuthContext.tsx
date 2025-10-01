@@ -48,27 +48,34 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
 
   useEffect(() => {
     const unsubscribe = onAuthStateChanged(auth, async (firebaseUser) => {
-      if (firebaseUser) {
-        const userForContext: User = {
-          name: firebaseUser.displayName || 'User',
-          email: firebaseUser.email || '',
-        };
-        setUser(userForContext);
-
-        // User is logged in, check if they are already verified in our 'students' collection
-        const studentDocRef = doc(db, 'students', firebaseUser.uid);
-        const studentDocSnap = await getDoc(studentDocRef);
-
-        if (studentDocSnap.exists()) {
-          setStudentData(studentDocSnap.data() as VerifiedStudent);
+      try {
+        if (firebaseUser) {
+          const userForContext: User = {
+            name: firebaseUser.displayName || 'User',
+            email: firebaseUser.email || '',
+          };
+          setUser(userForContext);
+  
+          // User is logged in, check if they are already verified in our 'students' collection
+          const studentDocRef = doc(db, 'students', firebaseUser.uid);
+          const studentDocSnap = await getDoc(studentDocRef);
+  
+          if (studentDocSnap.exists()) {
+            setStudentData(studentDocSnap.data() as VerifiedStudent);
+          } else {
+            setStudentData(null); // Not verified yet
+          }
         } else {
-          setStudentData(null); // Not verified yet
+          setUser(null);
+          setStudentData(null);
         }
-      } else {
+      } catch (error) {
+        console.error("Error during auth state change:", error);
         setUser(null);
         setStudentData(null);
+      } finally {
+        setIsLoading(false); 
       }
-      setIsLoading(false); // This is the crucial fix
     });
 
     // Cleanup subscription on unmount
