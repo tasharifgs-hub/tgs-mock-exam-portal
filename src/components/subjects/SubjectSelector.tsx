@@ -6,12 +6,14 @@ import { Button } from '@/components/ui/button';
 import { Checkbox } from '@/components/ui/checkbox';
 import { useToast } from '@/components/ui/use-toast';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '../ui/card';
+import { Skeleton } from '../ui/skeleton';
 
 export function SubjectSelector() {
-  const { subjects, setSubjects } = useAuth();
+  const { subjects, setSubjects, isLoading } = useAuth();
   const { toast } = useToast();
 
   const handleSubjectChange = (subject: string, checked: boolean) => {
+    if (!subjects) return;
     const currentOptional = subjects.filter(s => !compulsorySubjects.includes(s));
 
     if (checked) {
@@ -28,6 +30,36 @@ export function SubjectSelector() {
       setSubjects(subjects.filter((s) => s !== subject));
     }
   };
+  
+  if (isLoading || !subjects) {
+    return (
+        <div className="space-y-8">
+            <Card>
+                <CardHeader>
+                    <Skeleton className="h-6 w-1/2" />
+                    <Skeleton className="h-4 w-3/4" />
+                </CardHeader>
+                <CardContent className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+                    <Skeleton className="h-12 w-full" />
+                    <Skeleton className="h-12 w-full" />
+                    <Skeleton className="h-12 w-full" />
+                </CardContent>
+            </Card>
+             <Card>
+                <CardHeader>
+                    <Skeleton className="h-6 w-1/2" />
+                    <Skeleton className="h-4 w-3/4" />
+                </CardHeader>
+                <CardContent className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+                    <Skeleton className="h-12 w-full" />
+                    <Skeleton className="h-12 w-full" />
+                    <Skeleton className="h-12 w-full" />
+                    <Skeleton className="h-12 w-full" />
+                </CardContent>
+            </Card>
+        </div>
+    );
+  }
 
   const selectedOptionalCount = subjects.filter(s => !compulsorySubjects.includes(s)).length;
 
