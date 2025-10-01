@@ -1,18 +1,19 @@
 'use client';
 
-import { Exam, Student } from '@/lib/types';
+import { Exam } from '@/lib/types';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '../ui/card';
 import { Button } from '../ui/button';
 import { Badge } from '../ui/badge';
 import Countdown from './Countdown';
 import { useEffect, useState } from 'react';
 import { useToast } from '../ui/use-toast';
-import { CheckCircle, Clock, FileDown, Loader2, Paperclip, Upload, XCircle } from 'lucide-react';
+import { CheckCircle, Clock, FileDown, Loader2, Paperclip, Upload, UserRoundCheck, XCircle } from 'lucide-react';
 import { Input } from '../ui/input';
 import { Label } from '../ui/label';
 import { storage } from '@/lib/firebase';
 import { getDownloadURL, ref, uploadBytes } from 'firebase/storage';
 import { useAuth } from '@/hooks/useAuth';
+import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle, AlertDialogTrigger } from '../ui/alert-dialog';
 
 interface ExamRoomProps {
   exam: Exam;
@@ -151,16 +152,42 @@ export function ExamRoom({ exam }: ExamRoomProps) {
         {/* Attendance */}
         <Card>
           <CardHeader>
-            <CardTitle className="text-lg">1. Attendance</CardTitle>
+            <div className="flex items-center gap-2">
+                <UserRoundCheck />
+                <CardTitle className="text-lg">1. Attendance</CardTitle>
+            </div>
             <CardDescription>Mark your attendance within 15 mins before the exam starts.</CardDescription>
           </CardHeader>
           <CardContent>
             {attendanceMarked ? (
                 <div className="flex items-center text-green-600 font-semibold"><CheckCircle className="mr-2 h-5 w-5"/> Attendance Marked</div>
             ) : (
-                <Button onClick={handleMarkAttendance} disabled={status !== 'AttendanceOpen'} className="w-full">
-                    <Clock className="mr-2 h-4 w-4"/> Mark Attendance
-                </Button>
+                <AlertDialog>
+                  <AlertDialogTrigger asChild>
+                    <Button disabled={status !== 'AttendanceOpen'} className="w-full">
+                        <Clock className="mr-2 h-4 w-4"/> Mark Attendance
+                    </Button>
+                  </AlertDialogTrigger>
+                  <AlertDialogContent>
+                    <AlertDialogHeader>
+                      <AlertDialogTitle>Confirm Your Details</AlertDialogTitle>
+                      <AlertDialogDescription>
+                        Please confirm that these details are correct before marking your attendance. This action cannot be undone.
+                      </AlertDialogDescription>
+                    </AlertDialogHeader>
+                    {studentData && (
+                        <div className="text-sm rounded-md border p-4 space-y-2 bg-muted/50">
+                            <div className="font-semibold">{studentData.name}</div>
+                            <div className="text-muted-foreground">Reg ID: {studentData.tgsRegistrationId}</div>
+                            <div className="text-muted-foreground">Roll No: {studentData.rollCode}-{studentData.rollNumber}</div>
+                        </div>
+                    )}
+                    <AlertDialogFooter>
+                      <AlertDialogCancel>Cancel</AlertDialogCancel>
+                      <AlertDialogAction onClick={handleMarkAttendance}>Confirm & Mark Attendance</AlertDialogAction>
+                    </AlertDialogFooter>
+                  </AlertDialogContent>
+                </AlertDialog>
             )}
             {status === 'AttendanceOpen' && !attendanceMarked && <p className="text-xs text-muted-foreground mt-2">Attendance window is now open!</p>}
           </CardContent>
@@ -169,7 +196,10 @@ export function ExamRoom({ exam }: ExamRoomProps) {
         {/* Question Paper */}
         <Card>
           <CardHeader>
-            <CardTitle className="text-lg">2. Question Paper</CardTitle>
+            <div className="flex items-center gap-2">
+                <FileDown />
+                <CardTitle className="text-lg">2. Question Paper</CardTitle>
+            </div>
             <CardDescription>The paper will be available once the exam starts.</CardDescription>
           </CardHeader>
           <CardContent>
@@ -186,7 +216,10 @@ export function ExamRoom({ exam }: ExamRoomProps) {
         {/* Sheet Upload */}
         <Card>
           <CardHeader>
-            <CardTitle className="text-lg">3. Upload Sheets</CardTitle>
+            <div className="flex items-center gap-2">
+                <Upload />
+                <CardTitle className="text-lg">3. Upload Sheets</CardTitle>
+            </div>
             <CardDescription>Upload OMR & Answer sheets before the time ends.</CardDescription>
           </CardHeader>
           <CardContent className="space-y-4">

@@ -1,6 +1,6 @@
 'use client';
 
-import { useState } from 'react';
+import { useState, useEffect } from 'react';
 import { useRouter } from 'next/navigation';
 import { useForm, SubmitHandler } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
@@ -11,22 +11,24 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/com
 import { Form, FormControl, FormField, FormItem, FormLabel, FormMessage } from '@/components/ui/form';
 import { Input } from '@/components/ui/input';
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
-import { Terminal } from 'lucide-react';
+import { Terminal, UserCheck } from 'lucide-react';
 import { db } from '@/lib/firebase';
 import { doc, getDoc } from 'firebase/firestore';
-import { Student } from '@/lib/types';
+import { Skeleton } from '@/components/ui/skeleton';
 
 const verificationSchema = z.object({
   tgsRegistrationId: z.string().min(1, 'TGS Registration ID is required'),
   tgsUniqueId: z.string().min(1, 'TGS Unique ID is required'),
   rollCode: z.string().min(1, 'Roll Code is required'),
   rollNumber: z.string().min(1, 'Roll Number is required'),
+  name: z.string().min(1, 'Your full name is required'),
+  mobileNo: z.string().min(10, 'A valid 10-digit mobile number is required'),
 });
 
 type VerificationFormValues = z.infer<typeof verificationSchema>;
 
 export default function VerifyPage() {
-  const { verifyStudent } = useAuth();
+  const { user, verifyStudent, isVerified, isAuthenticated, isLoading } = useAuth();
   const router = useRouter();
   const [error, setError] = useState<string | null>(null);
 
@@ -37,13 +39,25 @@ export default function VerifyPage() {
       tgsUniqueId: '',
       rollCode: '',
       rollNumber: '',
+      name: '',
+      mobileNo: '',
     },
   });
 
+  useEffect(() => {
+    if (isLoading) return;
+    if (!isAuthenticated) router.replace('/login');
+    if (isVerified) router.replace('/dashboard');
+  }, [isLoading, isAuthenticated, isVerified, router]);
+
+  useEffect(() => {
+    if (user) {
+      form.setValue('name', user.name);
+    }
+  }, [user, form]);
+
   const onSubmit: SubmitHandler<VerificationFormValues> = async (data) => {
     setError(null);
-    form.clearErrors();
-
     try {
       const docRef = doc(db, 'preregistered_students', data.tgsRegistrationId);
       const docSnap = await getDoc(docRef);
@@ -56,50 +70,95 @@ export default function VerifyPage() {
           dbData.rollCode === data.rollCode &&
           dbData.rollNumber === data.rollNumber
         ) {
-          const student: Student = {
-            name: dbData.name || 'Student', // Use name from DB
-            mobileNo: dbData.mobileNo || '', // Use mobile from DB
+          // Preregistered data matches, now save it to the students collection
+          await verifyStudent({
+            name: data.name,
+            mobileNo: data.mobileNo,
             tgsRegistrationId: data.tgsRegistrationId,
             tgsUniqueId: data.tgsUniqueId,
             rollCode: data.rollCode,
             rollNumber: data.rollNumber,
-          };
-          verifyStudent(student);
+          });
           router.push('/dashboard');
         } else {
-          setError('Verification failed. The details do not match. Please check and try again.');
-          form.reset();
+          setError('Verification failed. The details do not match our preregistered records.');
         }
       } else {
         setError('Verification failed. No student found with that Registration ID.');
-        form.reset();
       }
     } catch (e) {
       console.error("Error verifying student:", e);
-      setError('An error occurred during verification. Please try again later.');
+      setError('An error occurred during verification. Please check your connection and try again.');
     }
   };
+  
+  if (isLoading || !isAuthenticated || isVerified) {
+    return (
+        <div className="flex h-screen w-full items-center justify-center bg-background p-4">
+            <div className="flex items-center space-x-4">
+                <Skeleton className="h-12 w-12 rounded-full" />
+                <div className="space-y-2">
+                    <Skeleton className="h-4 w-[250px]" />
+                    <Skeleton className="h-4 w-[200px]" />
+                </div>
+            </div>
+      </div>
+    );
+  }
 
   return (
     <main className="flex min-h-screen w-full items-center justify-center p-4">
       <Card className="w-full max-w-lg shadow-2xl">
         <CardHeader>
-          <CardTitle className="text-2xl font-headline text-primary">Student Verification</CardTitle>
-          <CardDescription>
-            Please enter your details to verify your identity before proceeding.
-          </CardDescription>
+          <div className="flex items-center gap-4">
+              <UserCheck className="h-8 w-8 text-primary"/>
+              <div>
+                <CardTitle className="text-2xl font-headline text-primary">One-Time Student Verification</CardTitle>
+                <CardDescription>
+                  Enter your details exactly as provided during registration.
+                </CardDescription>
+              </div>
+          </div>
         </CardHeader>
         <CardContent>
           <Form {...form}>
-            <form onSubmit={form.handleSubmit(onSubmit)} className="space-y-6">
+            <form onSubmit={form.handleSubmit(onSubmit)} className="space-y-4">
               {error && (
                 <Alert variant="destructive">
                   <Terminal className="h-4 w-4" />
-                  <AlertTitle>Error</AlertTitle>
+                  <AlertTitle>Verification Error</AlertTitle>
                   <AlertDescription>{error}</AlertDescription>
                 </Alert>
               )}
-              <FormField
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                <FormField
+                    control={form.control}
+                    name="name"
+                    render={({ field }) => (
+                    <FormItem>
+                        <FormLabel>Full Name</FormLabel>
+                        <FormControl>
+                        <Input placeholder="Your full name" {...field} />
+                        </FormControl>
+                        <FormMessage />
+                    </FormItem>
+                    )}
+                />
+                 <FormField
+                    control={form.control}
+                    name="mobileNo"
+                    render={({ field }) => (
+                    <FormItem>
+                        <FormLabel>Mobile Number</FormLabel>
+                        <FormControl>
+                        <Input placeholder="Your 10-digit mobile no." {...field} />
+                        </FormControl>
+                        <FormMessage />
+                    </FormItem>
+                    )}
+                />
+              </div>
+               <FormField
                 control={form.control}
                 name="tgsRegistrationId"
                 render={({ field }) => (
