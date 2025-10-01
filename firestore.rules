@@ -1,0 +1,54 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Helper function to check if a user is authenticated
+    function isAuthenticated() {
+      return request.auth != null;
+    }
+
+    // Helper function to check if the user is the owner of the student data
+    function isStudentOwner(studentId) {
+      return request.auth.uid == studentId;
+    }
+
+    // --- Pre-registered Students Collection ---
+    // Anyone can attempt to read a specific student document for verification,
+    // but no one can list the entire collection or write to it. This is crucial
+    // for the verification page to work without being logged in.
+    match /preregistered_students/{regId} {
+      allow get: if true;
+      allow list, create, update, delete: if false;
+    }
+
+    // --- Students Collection ---
+    // Stores the main profile for each verified student, linking their
+    // authentication UID with their registration details and subject choices.
+    match /students/{userId} {
+      // A user can only read or update their own student document.
+      allow get, update: if isAuthenticated() && isStudentOwner(userId);
+
+      // A new student document is created upon successful verification.
+      // We will handle this creation via a secure backend function in the future,
+      // but for now, we'll allow an authenticated user to create their own record.
+      allow create: if isAuthenticated() && isStudentOwner(userId);
+      allow delete: if false; // Students should not be able to delete their own records.
+    }
+
+    // --- Exam Submissions Collection ---
+    // Stores exam-related data like attendance and file uploads for each student.
+    match /exam_submissions/{userId} {
+        // A student can only create, read, or update their own submissions document.
+        allow get, create, update: if isAuthenticated() && isStudentOwner(userId);
+        allow delete: if false; // Submissions should be permanent.
+    }
+
+    // --- Admins Collection (for future use) ---
+    // You can add UIDs of admin users to this collection.
+    match /admins/{userId} {
+      allow get: if isAuthenticated() && request.auth.uid == userId;
+      // In a real scenario, you'd have a secure way to add admins.
+      // For now, only existing admins can read their own record.
+    }
+  }
+}
