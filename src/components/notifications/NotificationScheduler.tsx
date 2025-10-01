@@ -7,7 +7,7 @@ import { Button } from '@/components/ui/button';
 import { scheduleNotificationsAction } from '@/app/actions';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { BellRing, Loader2 } from 'lucide-react';
-import { useToast } from '@/hooks/use-toast';
+import { useToast } from '@/components/ui/use-toast';
 import { format } from 'date-fns';
 
 export function NotificationScheduler() {
