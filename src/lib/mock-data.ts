@@ -1,5 +1,7 @@
 import { Student, Exam } from './types';
 
+// This mock data is no longer used for verification but is kept for reference
+// and to avoid breaking other parts of the app that might still use it.
 export const students: Student[] = [
   {
     name: 'Aarav Sharma',

@@ -12,7 +12,9 @@ import { Form, FormControl, FormField, FormItem, FormLabel, FormMessage } from '
 import { Input } from '@/components/ui/input';
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
 import { Terminal } from 'lucide-react';
-import { students } from '@/lib/mock-data';
+import { db } from '@/lib/firebase';
+import { doc, getDoc } from 'firebase/firestore';
+import { Student } from '@/lib/types';
 
 const verificationSchema = z.object({
   tgsRegistrationId: z.string().min(1, 'TGS Registration ID is required'),
@@ -38,22 +40,45 @@ export default function VerifyPage() {
     },
   });
 
-  const onSubmit: SubmitHandler<VerificationFormValues> = (data) => {
+  const onSubmit: SubmitHandler<VerificationFormValues> = async (data) => {
     setError(null);
-    const student = students.find(
-      (s) =>
-        s.tgsRegistrationId === data.tgsRegistrationId &&
-        s.tgsUniqueId === data.tgsUniqueId &&
-        s.rollCode === data.rollCode &&
-        s.rollNumber === data.rollNumber
-    );
+    form.clearErrors();
 
-    if (student) {
-      verifyStudent(student);
-      router.push('/dashboard');
-    } else {
-      setError('Verification failed. Please check your details and try again.');
-      form.reset();
+    try {
+      const docRef = doc(db, 'preregistered_students', data.tgsRegistrationId);
+      const docSnap = await getDoc(docRef);
+
+      if (docSnap.exists()) {
+        const dbData = docSnap.data();
+        
+        // As per your screenshot: examId in DB is tgsUniqueId in form
+        if (
+          dbData.examId === data.tgsUniqueId &&
+          dbData.rollCode === data.rollCode &&
+          dbData.rollNumber === data.rollNumber
+        ) {
+          // We don't have student name in this collection, so we create a partial student object
+          const student: Student = {
+            name: 'Student', // We'll use a placeholder name
+            tgsRegistrationId: data.tgsRegistrationId,
+            tgsUniqueId: data.tgsUniqueId,
+            rollCode: data.rollCode,
+            rollNumber: data.rollNumber,
+            mobileNo: '', // Not available in this collection
+          };
+          verifyStudent(student);
+          router.push('/dashboard');
+        } else {
+          setError('Verification failed. The details do not match. Please check and try again.');
+          form.reset();
+        }
+      } else {
+        setError('Verification failed. No student found with that Registration ID.');
+        form.reset();
+      }
+    } catch (e) {
+      console.error("Error verifying student:", e);
+      setError('An error occurred during verification. Please try again later.');
     }
   };
 
@@ -94,7 +119,7 @@ export default function VerifyPage() {
                 name="tgsUniqueId"
                 render={({ field }) => (
                   <FormItem>
-                    <FormLabel>TGS Unique ID</FormLabel>
+                    <FormLabel>TGS Unique ID (examId)</FormLabel>
                     <FormControl>
                       <Input placeholder="Enter your TGS Unique ID" {...field} />
                     </FormControl>
