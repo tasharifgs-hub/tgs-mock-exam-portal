@@ -51,20 +51,18 @@ export default function VerifyPage() {
       if (docSnap.exists()) {
         const dbData = docSnap.data();
         
-        // As per your screenshot: examId in DB is tgsUniqueId in form
         if (
           dbData.examId === data.tgsUniqueId &&
           dbData.rollCode === data.rollCode &&
           dbData.rollNumber === data.rollNumber
         ) {
-          // We don't have student name in this collection, so we create a partial student object
           const student: Student = {
-            name: 'Student', // We'll use a placeholder name
+            name: dbData.name || 'Student', // Use name from DB
+            mobileNo: dbData.mobileNo || '', // Use mobile from DB
             tgsRegistrationId: data.tgsRegistrationId,
             tgsUniqueId: data.tgsUniqueId,
             rollCode: data.rollCode,
             rollNumber: data.rollNumber,
-            mobileNo: '', // Not available in this collection
           };
           verifyStudent(student);
           router.push('/dashboard');
