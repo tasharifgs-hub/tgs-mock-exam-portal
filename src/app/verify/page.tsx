@@ -51,7 +51,7 @@ export default function VerifyPage() {
   }, [isLoading, isAuthenticated, isVerified, router]);
 
   useEffect(() => {
-    if (user) {
+    if (user?.name) {
       form.setValue('name', user.name);
     }
   }, [user, form]);
@@ -115,7 +115,7 @@ export default function VerifyPage() {
               <div>
                 <CardTitle className="text-2xl font-headline text-primary">One-Time Student Verification</CardTitle>
                 <CardDescription>
-                  Enter your details exactly as provided during registration.
+                  Enter your details exactly as provided during registration to link your account.
                 </CardDescription>
               </div>
           </div>
