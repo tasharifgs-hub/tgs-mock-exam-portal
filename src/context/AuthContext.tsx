@@ -4,7 +4,7 @@ import { createContext, useState, ReactNode, useEffect } from 'react';
 import { User } from '@/lib/types';
 import { compulsorySubjects as defaultCompulsory } from '@/lib/mock-data';
 import { auth, db } from '@/lib/firebase';
-import { GoogleAuthProvider, signInWithPopup, signOut, onAuthStateChanged } from 'firebase/auth';
+import { GoogleAuthProvider, signInWithPopup, signOut, onAuthStateChanged, User as FirebaseUser } from 'firebase/auth';
 import { doc, getDoc, setDoc } from 'firebase/firestore';
 
 // Define a more detailed Student interface that will be stored in Firestore
@@ -43,11 +43,10 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
   const isUserAuthenticated = !!user;
   const isStudentVerified = !!studentData;
 
-  // Derived from studentData, with a fallback to default
   const subjects = studentData?.subjects || defaultCompulsory;
 
   useEffect(() => {
-    const unsubscribe = onAuthStateChanged(auth, async (firebaseUser) => {
+    const unsubscribe = onAuthStateChanged(auth, async (firebaseUser: FirebaseUser | null) => {
       try {
         if (firebaseUser) {
           const userForContext: User = {
@@ -55,10 +54,10 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
             email: firebaseUser.email || '',
           };
           setUser(userForContext);
-  
+
           const studentDocRef = doc(db, 'students', firebaseUser.uid);
           const studentDocSnap = await getDoc(studentDocRef);
-  
+
           if (studentDocSnap.exists()) {
             setStudentData(studentDocSnap.data() as VerifiedStudent);
           } else {
@@ -73,11 +72,10 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
         setUser(null);
         setStudentData(null);
       } finally {
-        setIsLoading(false); 
+        setIsLoading(false);
       }
     });
 
-    // Cleanup subscription on unmount
     return () => unsubscribe();
   }, []);
 
@@ -85,7 +83,6 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
     const provider = new GoogleAuthProvider();
     try {
       await signInWithPopup(auth, provider);
-      // onAuthStateChanged will handle the rest
     } catch (error) {
       console.error("Error during Google sign-in:", error);
     }
@@ -94,7 +91,6 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
   const logout = async () => {
     try {
       await signOut(auth);
-      // onAuthStateChanged will handle resetting state
     } catch (error) {
       console.error("Error signing out:", error);
     }
@@ -107,7 +103,7 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
       ...verificationData,
       uid: auth.currentUser.uid,
       email: auth.currentUser.email || '',
-      subjects: defaultCompulsory, // Start with default compulsory subjects
+      subjects: defaultCompulsory,
     };
 
     const studentDocRef = doc(db, 'students', auth.currentUser.uid);
