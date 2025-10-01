@@ -5,14 +5,13 @@ import { getFirestore } from "firebase/firestore";
 import { getStorage } from "firebase/storage";
 
 // Your web app's Firebase configuration
-// IMPORTANT: Replace this with your actual Firebase config
 const firebaseConfig = {
-  apiKey: "YOUR_API_KEY",
-  authDomain: "YOUR_AUTH_DOMAIN",
-  projectId: "YOUR_PROJECT_ID",
-  storageBucket: "YOUR_STORAGE_BUCKET",
-  messagingSenderId: "YOUR_MESSAGING_SENDER_ID",
-  appId: "YOUR_APP_ID"
+  "projectId": "studio-1947367520-7f506",
+  "appId": "1:388076886837:web:193696ea9e27883d2d8a7c",
+  "apiKey": "AIzaSyDDTy-punuRvgVioKUPyzzl6w53cZJ8tnc",
+  "authDomain": "studio-1947367520-7f506.firebaseapp.com",
+  "measurementId": "",
+  "messagingSenderId": "388076886837"
 };
 
 // Initialize Firebase
