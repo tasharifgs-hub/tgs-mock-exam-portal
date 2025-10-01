@@ -48,6 +48,7 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
 
   useEffect(() => {
     const unsubscribe = onAuthStateChanged(auth, async (firebaseUser) => {
+      setIsLoading(true);
       try {
         if (firebaseUser) {
           const userForContext: User = {
@@ -56,21 +57,20 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
           };
           setUser(userForContext);
   
-          // User is logged in, check if they are already verified in our 'students' collection
           const studentDocRef = doc(db, 'students', firebaseUser.uid);
           const studentDocSnap = await getDoc(studentDocRef);
   
           if (studentDocSnap.exists()) {
             setStudentData(studentDocSnap.data() as VerifiedStudent);
           } else {
-            setStudentData(null); // Not verified yet
+            setStudentData(null);
           }
         } else {
           setUser(null);
           setStudentData(null);
         }
       } catch (error) {
-        console.error("Error during auth state change:", error);
+        console.error("Auth state change error:", error);
         setUser(null);
         setStudentData(null);
       } finally {
@@ -86,7 +86,7 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
     const provider = new GoogleAuthProvider();
     try {
       await signInWithPopup(auth, provider);
-      // onAuthStateChanged will handle setting user state and checking verification
+      // onAuthStateChanged will handle the rest
     } catch (error) {
       console.error("Error during Google sign-in:", error);
     }
@@ -95,20 +95,19 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
   const logout = async () => {
     try {
       await signOut(auth);
-      setUser(null);
-      setStudentData(null);
+      // onAuthStateChanged will handle resetting state
     } catch (error) {
       console.error("Error signing out:", error);
     }
   };
 
   const verifyStudent = async (verificationData: Omit<VerifiedStudent, 'subjects' | 'email' | 'uid'>) => {
-    if (!user || !auth.currentUser) throw new Error("User not authenticated.");
+    if (!auth.currentUser) throw new Error("User not authenticated.");
 
     const newStudentData: VerifiedStudent = {
       ...verificationData,
       uid: auth.currentUser.uid,
-      email: user.email,
+      email: auth.currentUser.email || '',
       subjects: defaultCompulsory, // Start with default compulsory subjects
     };
 

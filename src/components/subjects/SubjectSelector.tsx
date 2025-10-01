@@ -4,7 +4,7 @@ import { useAuth } from '@/hooks/useAuth';
 import { compulsorySubjects, optionalSubjects } from '@/lib/mock-data';
 import { Button } from '@/components/ui/button';
 import { Checkbox } from '@/components/ui/checkbox';
-import { useToast } from '@/hooks/use-toast';
+import { useToast } from '@/components/ui/use-toast';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '../ui/card';
 
 export function SubjectSelector() {
@@ -40,6 +40,7 @@ export function SubjectSelector() {
       });
       return;
     }
+    // The setSubjects in AuthContext already saves to Firestore, so we just give feedback.
     toast({
       title: "Subjects Saved!",
       description: "Your subject selection has been updated.",
