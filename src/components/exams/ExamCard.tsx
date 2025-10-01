@@ -15,8 +15,16 @@ interface ExamCardProps {
 
 export function ExamCard({ exam }: ExamCardProps) {
   const [status, setStatus] = useState<'Upcoming' | 'Ongoing' | 'Finished'>('Upcoming');
+  const [isClient, setIsClient] = useState(false);
 
   useEffect(() => {
+    setIsClient(true);
+  }, []);
+
+
+  useEffect(() => {
+    if (!isClient) return;
+
     const checkStatus = () => {
       const now = new Date();
       const startTime = new Date(exam.date);
@@ -34,7 +42,7 @@ export function ExamCard({ exam }: ExamCardProps) {
     checkStatus();
     const interval = setInterval(checkStatus, 60000); // Check every minute
     return () => clearInterval(interval);
-  }, [exam.date, exam.durationMinutes]);
+  }, [exam.date, exam.durationMinutes, isClient]);
 
   const getBadgeVariant = () => {
     switch (status) {
@@ -55,7 +63,7 @@ export function ExamCard({ exam }: ExamCardProps) {
                 <CardTitle className="text-lg">{exam.name}</CardTitle>
                 <CardDescription>{exam.subject}</CardDescription>
             </div>
-            <Badge variant={getBadgeVariant()}>{status}</Badge>
+            {isClient && <Badge variant={getBadgeVariant()}>{status}</Badge>}
         </div>
       </CardHeader>
       <CardContent className="flex-grow flex flex-col justify-between">

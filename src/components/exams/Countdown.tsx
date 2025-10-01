@@ -1,6 +1,7 @@
 'use client';
 
 import { useState, useEffect } from 'react';
+import { Skeleton } from '../ui/skeleton';
 
 interface CountdownProps {
   targetDate: string;
@@ -10,9 +11,15 @@ interface CountdownProps {
 }
 
 const Countdown = ({ targetDate, onComplete, prefix, completedText }: CountdownProps) => {
+  const [isClient, setIsClient] = useState(false);
+
+  useEffect(() => {
+    setIsClient(true);
+  }, []);
+
   const calculateTimeLeft = () => {
     const difference = +new Date(targetDate) - +new Date();
-    let timeLeft = {};
+    let timeLeft: { [key: string]: number } = {};
 
     if (difference > 0) {
       timeLeft = {
@@ -26,13 +33,10 @@ const Countdown = ({ targetDate, onComplete, prefix, completedText }: CountdownP
   };
 
   const [timeLeft, setTimeLeft] = useState(calculateTimeLeft());
-  const [isClient, setIsClient] = useState(false);
 
   useEffect(() => {
-    setIsClient(true);
-  }, []);
+    if (!isClient) return;
 
-  useEffect(() => {
     const timer = setTimeout(() => {
       const newTimeLeft = calculateTimeLeft();
       setTimeLeft(newTimeLeft);
@@ -48,7 +52,7 @@ const Countdown = ({ targetDate, onComplete, prefix, completedText }: CountdownP
   });
 
   if (!isClient) {
-    return <div className="h-7 w-48 animate-pulse rounded-md bg-muted" />;
+    return <Skeleton className="h-5 w-48" />;
   }
   
   const timerComponents: JSX.Element[] = [];
