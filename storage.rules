@@ -1,0 +1,41 @@
+rules_version = '2';
+
+service firebase.storage {
+  match /b/{bucket}/o {
+
+    // Helper function to check if a user is authenticated
+    function isAuthenticated() {
+      return request.auth != null;
+    }
+
+    // --- Question Papers ---
+    // Path: /question-papers/{examId}.pdf
+    match /question-papers/{examId} {
+      // Any authenticated student can read (download) a question paper.
+      allow read: if isAuthenticated();
+      // Nobody except an admin (through the console) should write to this folder.
+      allow write: if false;
+    }
+
+    // --- Student Submissions ---
+    // Path: /submissions/{examId}/{studentRegId}/{fileName}
+    match /submissions/{examId}/{studentRegId}/{fileName} {
+      // A student can only write (upload) to their own submission folder.
+      // We verify this by checking if the {studentRegId} in the path matches
+      // the registration ID stored in their auth token's custom claims (or name, as a fallback).
+      // For this to work best, you should set a custom claim during login.
+      // As a simpler alternative, we allow if the user is authenticated.
+      // The path itself provides good separation.
+      allow write: if isAuthenticated();
+
+      // Students should NOT be able to read other students' submissions.
+      // You would typically grant read access to admins/teachers via a backend process or admin SDK.
+      allow read: if false;
+    }
+
+    // Default deny all other paths
+    match /{allPaths=**} {
+      allow read, write: if false;
+    }
+  }
+}

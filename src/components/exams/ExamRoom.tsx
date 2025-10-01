@@ -1,15 +1,18 @@
 'use client';
 
-import { Exam } from '@/lib/types';
+import { Exam, Student } from '@/lib/types';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '../ui/card';
 import { Button } from '../ui/button';
 import { Badge } from '../ui/badge';
 import Countdown from './Countdown';
 import { useEffect, useState } from 'react';
 import { useToast } from '../ui/use-toast';
-import { CheckCircle, Clock, FileDown, Paperclip, Upload, XCircle } from 'lucide-react';
+import { CheckCircle, Clock, FileDown, Loader2, Paperclip, Upload, XCircle } from 'lucide-react';
 import { Input } from '../ui/input';
 import { Label } from '../ui/label';
+import { storage } from '@/lib/firebase';
+import { getDownloadURL, ref, uploadBytes } from 'firebase/storage';
+import { useAuth } from '@/hooks/useAuth';
 
 interface ExamRoomProps {
   exam: Exam;
@@ -18,10 +21,13 @@ interface ExamRoomProps {
 type ExamStatus = 'Pending' | 'AttendanceOpen' | 'Ongoing' | 'Finished';
 
 export function ExamRoom({ exam }: ExamRoomProps) {
+  const { studentData } = useAuth();
   const [status, setStatus] = useState<ExamStatus>('Pending');
   const [attendanceMarked, setAttendanceMarked] = useState(false);
   const [omrSheet, setOmrSheet] = useState<File | null>(null);
   const [answerSheet, setAnswerSheet] = useState<File | null>(null);
+  const [isUploading, setIsUploading] = useState(false);
+  const [questionPaperUrl, setQuestionPaperUrl] = useState<string>('#');
   const { toast } = useToast();
 
   const examStartTime = new Date(exam.date);
@@ -40,6 +46,22 @@ export function ExamRoom({ exam }: ExamRoomProps) {
     const interval = setInterval(updateStatus, 1000);
     return () => clearInterval(interval);
   }, [attendanceWindowStart, examStartTime, examEndTime]);
+
+  useEffect(() => {
+    // Fetch question paper URL when the component mounts or exam changes
+    const fetchQuestionPaperUrl = async () => {
+      try {
+        const paperRef = ref(storage, `question-papers/${exam.id}.pdf`);
+        const url = await getDownloadURL(paperRef);
+        setQuestionPaperUrl(url);
+      } catch (error) {
+        console.error("Error fetching question paper URL:", error);
+        setQuestionPaperUrl('#'); // Reset if not found
+      }
+    };
+    fetchQuestionPaperUrl();
+  }, [exam.id]);
+
 
   const handleMarkAttendance = () => {
     setAttendanceMarked(true);
@@ -61,20 +83,51 @@ export function ExamRoom({ exam }: ExamRoomProps) {
     }
   }
 
-  const handleUploadSheets = () => {
+  const handleUploadSheets = async () => {
     if (!omrSheet || !answerSheet) {
         toast({
+            variant: "destructive",
             title: "Upload Error",
             description: "Please select both OMR and Answer sheets.",
-            variant: "destructive"
         })
         return;
     }
-    // Mock upload logic
-    toast({
-        title: "Upload Successful!",
-        description: `Your sheets for ${exam.name} have been submitted.`
-    });
+    if (!studentData) {
+        toast({ variant: "destructive", title: "Authentication Error", description: "Could not identify student." });
+        return;
+    }
+
+    setIsUploading(true);
+
+    try {
+        // Define storage paths
+        const omrPath = `submissions/${exam.id}/${studentData.tgsRegistrationId}/OMR-sheet-${omrSheet.name}`;
+        const answerPath = `submissions/${exam.id}/${studentData.tgsRegistrationId}/Answer-sheet-${answerSheet.name}`;
+        
+        const omrRef = ref(storage, omrPath);
+        const answerRef = ref(storage, answerPath);
+
+        // Upload both files
+        await uploadBytes(omrRef, omrSheet);
+        await uploadBytes(answerRef, answerSheet);
+
+        toast({
+            title: "Upload Successful!",
+            description: `Your sheets for ${exam.name} have been submitted.`
+        });
+        setOmrSheet(null);
+        setAnswerSheet(null);
+
+    } catch(error) {
+        console.error("File upload error:", error);
+        toast({
+            variant: "destructive",
+            title: "Upload Failed",
+            description: "There was an error submitting your files. Please try again."
+        })
+    } finally {
+        setIsUploading(false);
+    }
   }
 
   return (
@@ -120,12 +173,13 @@ export function ExamRoom({ exam }: ExamRoomProps) {
             <CardDescription>The paper will be available once the exam starts.</CardDescription>
           </CardHeader>
           <CardContent>
-            <Button disabled={status !== 'Ongoing' && status !== 'Finished'} className="w-full" asChild>
-                <a href={exam.questionPaperUrl} target="_blank" rel="noopener noreferrer">
+            <Button disabled={(status !== 'Ongoing' && status !== 'Finished') || questionPaperUrl === '#'} className="w-full" asChild>
+                <a href={questionPaperUrl} target="_blank" rel="noopener noreferrer">
                     <FileDown className="mr-2 h-4 w-4"/> Download Paper
                 </a>
             </Button>
             {status === 'Pending' && <p className="text-xs text-muted-foreground mt-2">Paper is time-locked.</p>}
+            {questionPaperUrl === '#' && (status === 'Ongoing' || status === 'Finished') && <p className="text-xs text-destructive mt-2">Paper not found.</p>}
           </CardContent>
         </Card>
 
@@ -138,16 +192,21 @@ export function ExamRoom({ exam }: ExamRoomProps) {
           <CardContent className="space-y-4">
              <div className="grid w-full max-w-sm items-center gap-1.5">
                 <Label htmlFor="omr-sheet">OMR Sheet (PDF/Image)</Label>
-                <Input id="omr-sheet" type="file" accept="application/pdf,image/*" onChange={(e) => handleFileUpload(e, 'omr')} disabled={status !== 'Ongoing'} />
+                <Input id="omr-sheet" type="file" accept="application/pdf,image/*" onChange={(e) => handleFileUpload(e, 'omr')} disabled={status !== 'Ongoing' || isUploading} />
                 {omrSheet && <p className="text-xs flex items-center text-muted-foreground"><Paperclip className="h-3 w-3 mr-1"/>{omrSheet.name}</p>}
              </div>
              <div className="grid w-full max-w-sm items-center gap-1.5">
                 <Label htmlFor="answer-sheet">Answer Sheet (PDF/Image)</Label>
-                <Input id="answer-sheet" type="file" accept="application/pdf,image/*" onChange={(e) => handleFileUpload(e, 'answer')} disabled={status !== 'Ongoing'}/>
+                <Input id="answer-sheet" type="file" accept="application/pdf,image/*" onChange={(e) => handleFileUpload(e, 'answer')} disabled={status !== 'Ongoing' || isUploading}/>
                 {answerSheet && <p className="text-xs flex items-center text-muted-foreground"><Paperclip className="h-3 w-3 mr-1"/>{answerSheet.name}</p>}
              </div>
-            <Button onClick={handleUploadSheets} disabled={status !== 'Ongoing'} className="w-full">
-              <Upload className="mr-2 h-4 w-4"/> Upload & Submit
+            <Button onClick={handleUploadSheets} disabled={status !== 'Ongoing' || isUploading} className="w-full">
+              {isUploading ? (
+                <Loader2 className="mr-2 h-4 w-4 animate-spin"/>
+              ) : (
+                <Upload className="mr-2 h-4 w-4"/>
+              )}
+              {isUploading ? 'Submitting...' : 'Upload & Submit'}
             </Button>
           </CardContent>
         </Card>
