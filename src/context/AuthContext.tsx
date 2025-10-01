@@ -48,7 +48,6 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
 
   useEffect(() => {
     const unsubscribe = onAuthStateChanged(auth, async (firebaseUser) => {
-      setIsLoading(true);
       if (firebaseUser) {
         const userForContext: User = {
           name: firebaseUser.displayName || 'User',
@@ -69,9 +68,10 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
         setUser(null);
         setStudentData(null);
       }
-      setIsLoading(false);
+      setIsLoading(false); // This is the crucial fix
     });
 
+    // Cleanup subscription on unmount
     return () => unsubscribe();
   }, []);
 
