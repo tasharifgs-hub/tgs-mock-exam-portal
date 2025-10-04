@@ -18,7 +18,7 @@ import { Skeleton } from '@/components/ui/skeleton';
 
 const verificationSchema = z.object({
   tgsRegistrationId: z.string().min(1, 'TGS Registration ID is required'),
-  tgsUniqueId: z.string().min(1, 'TGS Unique ID is required'),
+  examId: z.string().min(1, 'TGS Unique ID is required'),
   rollCode: z.string().min(1, 'Roll Code is required'),
   rollNumber: z.string().min(1, 'Roll Number is required'),
   name: z.string().min(1, 'Your full name is required'),
@@ -36,7 +36,7 @@ export default function VerifyPage() {
     resolver: zodResolver(verificationSchema),
     defaultValues: {
       tgsRegistrationId: '',
-      tgsUniqueId: '',
+      examId: '',
       rollCode: '',
       rollNumber: '',
       name: '',
@@ -66,7 +66,7 @@ export default function VerifyPage() {
         const dbData = docSnap.data();
         
         if (
-          dbData.examId === data.tgsUniqueId &&
+          dbData.examId === data.examId &&
           dbData.rollCode === data.rollCode &&
           dbData.rollNumber === data.rollNumber
         ) {
@@ -75,7 +75,7 @@ export default function VerifyPage() {
             name: data.name,
             mobileNo: data.mobileNo,
             tgsRegistrationId: data.tgsRegistrationId,
-            tgsUniqueId: data.tgsUniqueId,
+            tgsUniqueId: data.examId, // Pass examId as tgsUniqueId
             rollCode: data.rollCode,
             rollNumber: data.rollNumber,
           });
@@ -173,7 +173,7 @@ export default function VerifyPage() {
               />
               <FormField
                 control={form.control}
-                name="tgsUniqueId"
+                name="examId"
                 render={({ field }) => (
                   <FormItem>
                     <FormLabel>TGS Unique ID (examId)</FormLabel>
