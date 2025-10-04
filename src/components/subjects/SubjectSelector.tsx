@@ -8,27 +8,41 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '../ui
 import { Skeleton } from '../ui/skeleton';
 import { RadioGroup, RadioGroupItem } from '../ui/radio-group';
 import { Label } from '../ui/label';
+import { useState, useEffect } from 'react';
 
 export function SubjectSelector() {
-  const { subjects, setSubjects, isLoading } = useAuth();
+  const { subjects: initialSubjects, setSubjects: saveSubjectsToDB, isLoading } = useAuth();
   const { toast } = useToast();
 
+  // Local state to manage selections before saving
+  const [selectedSubjects, setSelectedSubjects] = useState<string[]>([]);
+
+  useEffect(() => {
+    if (initialSubjects) {
+      setSelectedSubjects(initialSubjects);
+    }
+  }, [initialSubjects]);
+
   const handleOptionalChange = (subject: string, group: 'MIL' | 'SIL') => {
-    if (!subjects) return;
-    
-    let otherGroupsSubjects = subjects.filter(s => !compulsorySubjects.includes(s));
+    let otherOptionalSubjects = selectedSubjects.filter(
+      (s) => !compulsorySubjects.includes(s)
+    );
 
     if (group === 'MIL') {
-      otherGroupsSubjects = otherGroupsSubjects.filter(s => !optionalMIL.includes(s));
+      otherOptionalSubjects = otherOptionalSubjects.filter(
+        (s) => !optionalMIL.includes(s)
+      );
     } else { // SIL
-      otherGroupsSubjects = otherGroupsSubjects.filter(s => !optionalSIL.includes(s));
+      otherOptionalSubjects = otherOptionalSubjects.filter(
+        (s) => !optionalSIL.includes(s)
+      );
     }
 
-    const newSubjects = [...compulsorySubjects, ...otherGroupsSubjects, subject];
-    setSubjects(newSubjects);
+    const newSubjects = [...compulsorySubjects, ...otherOptionalSubjects, subject];
+    setSelectedSubjects(newSubjects); // Update local state
   };
   
-  if (isLoading || !subjects) {
+  if (isLoading || !initialSubjects.length) {
     return (
         <div className="space-y-8">
             <Card>
@@ -56,8 +70,8 @@ export function SubjectSelector() {
     );
   }
 
-  const selectedMIL = subjects.find(s => optionalMIL.includes(s));
-  const selectedSIL = subjects.find(s => optionalSIL.includes(s));
+  const selectedMIL = selectedSubjects.find(s => optionalMIL.includes(s));
+  const selectedSIL = selectedSubjects.find(s => optionalSIL.includes(s));
 
   const handleSave = () => {
     if (!selectedMIL || !selectedSIL) {
@@ -68,7 +82,8 @@ export function SubjectSelector() {
       });
       return;
     }
-    // The setSubjects in AuthContext already saves to Firestore, so we just give feedback.
+    // Now, we call the function to save to the database.
+    saveSubjectsToDB(selectedSubjects);
     toast({
       title: "Subjects Saved!",
       description: "Your subject selection has been updated.",
@@ -112,7 +127,7 @@ export function SubjectSelector() {
         <CardHeader>
           <CardTitle>Optional Subjects (SIL)</CardTitle>
           <CardDescription>Select one from this group.</CardDescription>
-        </CardHeader>
+        </Header>
         <CardContent>
             <RadioGroup value={selectedSIL} onValueChange={(val) => handleOptionalChange(val, 'SIL')} className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
             {optionalSIL.map((subject) => (
