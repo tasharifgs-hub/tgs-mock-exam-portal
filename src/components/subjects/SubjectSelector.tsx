@@ -16,6 +16,7 @@ export function SubjectSelector() {
   const { toast } = useToast();
 
   const [selectedSubjects, setSelectedSubjects] = useState<string[]>([]);
+  const [isSaving, setIsSaving] = useState(false);
 
   useEffect(() => {
     if (initialSubjects) {
@@ -42,7 +43,7 @@ export function SubjectSelector() {
     setSelectedSubjects(newSubjects);
   };
   
-  const handleSave = () => {
+  const handleSave = async () => {
     const selectedMIL = selectedSubjects.find(s => optionalMIL.includes(s));
     const selectedSIL = selectedSubjects.find(s => optionalSIL.includes(s));
     if (!selectedMIL || !selectedSIL) {
@@ -53,14 +54,16 @@ export function SubjectSelector() {
       });
       return;
     }
-    saveSubjectsToDB(selectedSubjects);
+    setIsSaving(true);
+    await saveSubjectsToDB(selectedSubjects);
+    setIsSaving(false);
     toast({
       title: "Subjects Saved!",
       description: "Your subject selection has been updated.",
     });
   };
 
-  if (isLoading || !selectedSubjects.length) {
+  if (isLoading || !initialSubjects.length) {
     return (
       <div className="space-y-8">
         <Card>
@@ -142,8 +145,8 @@ export function SubjectSelector() {
       </Card>
 
       <div className="flex justify-end">
-        <Button onClick={handleSave} disabled={!selectedMIL || !selectedSIL}>
-          Save Selection
+        <Button onClick={handleSave} disabled={!selectedMIL || !selectedSIL || isSaving}>
+          {isSaving ? 'Saving...' : 'Save Selection'}
         </Button>
       </div>
     </div>
