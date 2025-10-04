@@ -1,7 +1,7 @@
 import { Exam } from './types';
 
 // New subject structure
-export const compulsorySubjects: string[] = ['SCIENCE : 112', 'MATHEMATICS : 110', 'SOCIAL SCIENCE : 111', 'TEST : 999'];
+export const compulsorySubjects: string[] = ['SCIENCE : 112', 'MATHEMATICS : 110', 'SOCIAL SCIENCE : 111'];
 export const optionalMIL: string[] = ['HINDI (MIL) : 101', 'URDU (MIL) : 103', 'MAITHILI (MIL) : 104'];
 export const optionalSIL: string[] = ['SANSKRIT (SIL) : 105', 'HINDI (SIL) : 106'];
 
@@ -46,7 +46,7 @@ export const examSchedule: Exam[] = [
         name: 'TEST : 999',
         subject: 'TEST : 999',
         code: '999',
-        date: new Date(new Date().getTime() - 60 * 60 * 1000).toISOString(), // Starts 1 hour ago
+        date: new Date().toISOString(),
         startTime: 'Always Open',
         endTime: 'Always Open',
         durationMinutes: 525600, // One year in minutes

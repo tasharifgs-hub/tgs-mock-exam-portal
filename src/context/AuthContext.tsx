@@ -2,7 +2,7 @@
 
 import { createContext, useState, ReactNode, useEffect, useCallback } from 'react';
 import { User as AppUser } from '@/lib/types';
-import { compulsorySubjects as defaultCompulsory } from '@/lib/mock-data';
+import { compulsorySubjects as defaultCompulsory, examSchedule } from '@/lib/mock-data';
 import { auth, db } from '@/lib/firebase';
 import { GoogleAuthProvider, signInWithPopup, signOut, onAuthStateChanged, User as FirebaseUser } from 'firebase/auth';
 import { doc, getDoc, setDoc, updateDoc } from 'firebase/firestore';
@@ -45,7 +45,15 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
   const isAuthenticated = !!user;
   const isVerified = !!studentData;
 
-  const subjects = studentData?.subjects || defaultCompulsory;
+  // The base subjects are what's stored in the DB, or the defaults.
+  const baseSubjects = studentData?.subjects || defaultCompulsory;
+  
+  // For testing, we ensure the "TEST" subject is always present in the list of subjects used by the app.
+  const testExam = examSchedule.find(e => e.id === 'test-999');
+  const subjects = (testExam && !baseSubjects.includes(testExam.subject)) 
+    ? [...baseSubjects, testExam.subject] 
+    : baseSubjects;
+
 
   useEffect(() => {
     const unsubscribe = onAuthStateChanged(auth, async (firebaseUser: FirebaseUser | null) => {
