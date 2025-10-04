@@ -21,7 +21,7 @@ export function SubjectSelector() {
   const [isLocked, setIsLocked] = useState(false);
 
   useEffect(() => {
-    if (initialSubjects) {
+    if (initialSubjects && initialSubjects.length > 0) {
       setSelectedSubjects(initialSubjects);
       // If optional subjects are already present, lock the form
       const hasOptional = initialSubjects.some(s => optionalMIL.includes(s) || optionalSIL.includes(s));
@@ -70,7 +70,7 @@ export function SubjectSelector() {
     });
   };
 
-  if (isLoading || !selectedSubjects.length) {
+  if (isLoading) {
     return (
       <div className="space-y-8">
         <Card>

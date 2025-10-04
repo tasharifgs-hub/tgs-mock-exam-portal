@@ -5,7 +5,7 @@ import { Exam } from '@/lib/types';
 import { Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
-import { ArrowRight, Calendar, Clock, Hash } from 'lucide-react';
+import { ArrowRight, Calendar, Clock } from 'lucide-react';
 import { format } from 'date-fns';
 import { useEffect, useState } from 'react';
 
@@ -55,13 +55,15 @@ export function ExamCard({ exam }: ExamCardProps) {
     }
   };
 
+  const [subjectName, subjectCode] = exam.subject.split(' : ');
+
   return (
     <Card className="flex flex-col transition-all hover:shadow-md hover:-translate-y-1">
       <CardHeader>
         <div className="flex justify-between items-start">
             <div>
-                <CardTitle className="text-lg">{exam.subject}</CardTitle>
-                <CardDescription>Subject Code: {exam.code}</CardDescription>
+                <CardTitle className="text-lg">{subjectName}</CardTitle>
+                {subjectCode && <CardDescription>Subject Code: {subjectCode}</CardDescription>}
             </div>
             {isClient && <Badge variant={getBadgeVariant()}>{status}</Badge>}
         </div>

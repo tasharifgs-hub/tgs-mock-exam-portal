@@ -1,9 +1,9 @@
 import { Exam } from './types';
 
 // New subject structure
-export const compulsorySubjects: string[] = ['Science', 'Mathematics', 'Social Science'];
-export const optionalMIL: string[] = ['HINDI (MIL)', 'URDU (MIL)', 'MAITHILI (MIL)'];
-export const optionalSIL: string[] = ['SANSKRIT (SIL)', 'HINDI (SIL)'];
+export const compulsorySubjects: string[] = ['Science : 112', 'Mathematics : 110', 'Social Science : 111'];
+export const optionalMIL: string[] = ['HINDI (MIL) : 101', 'URDU (MIL) : 103', 'MAITHILI (MIL) : 104'];
+export const optionalSIL: string[] = ['SANSKRIT (SIL) : 105', 'HINDI (SIL) : 106'];
 
 const calculateDuration = (startTime: string, endTime: string): number => {
     const [startHour, startMinute] = startTime.split(':').map(Number);
@@ -24,11 +24,12 @@ const formatTime = (time: string): string => {
 const createExam = (id: string, name: string, code: string, date: string, startTime: string, endTime: string): Exam => {
     const durationMinutes = calculateDuration(startTime, endTime);
     const isoDate = new Date(`${date}T${startTime}:00`);
+    const subjectNameWithCode = `${name} : ${code}`;
 
     return {
         id,
-        name,
-        subject: name,
+        name: subjectNameWithCode,
+        subject: subjectNameWithCode,
         code,
         date: isoDate.toISOString(),
         startTime: formatTime(startTime),
