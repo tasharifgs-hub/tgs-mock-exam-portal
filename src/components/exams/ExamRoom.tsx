@@ -419,7 +419,7 @@ export function ExamRoom({ exam }: { exam: Exam }) {
       
   }, [status, timeSlots]);
 
-  const formatTime = (date: Date) => format(date, 'p');
+  const formatTime = (date: Date) => `${format(date, 'p')} (IST)`;
 
   return (
     <div className="space-y-6">
