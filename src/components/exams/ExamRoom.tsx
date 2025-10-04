@@ -207,13 +207,13 @@ const UploadWorkflowCard = ({
               <div className="text-muted-foreground">Roll No: {studentData?.rollCode}-{studentData?.rollNumber}</div>
             </div>
             <p className="text-xs text-muted-foreground">Ensure these details match your physical sheet before proceeding.</p>
-             <Button onClick={handleNextStep} className="w-full">Confirm & Proceed to Scan</Button>
+             <Button onClick={handleNextStep} className="w-full">Confirm &amp; Proceed to Scan</Button>
           </div>
         )}
 
         {uploadState.step === 'scan' && (
            <div className="space-y-4">
-              <h3 className="font-semibold">Step 2: Scan Barcode & Upload File</h3>
+              <h3 className="font-semibold">Step 2: Scan Barcode &amp; Upload File</h3>
               {uploadState.error && (
                 <Alert variant="destructive">
                   <AlertTitle>Error</AlertTitle>
@@ -299,31 +299,32 @@ export function ExamRoom({ exam }: { exam: Exam }) {
 
   const timeSlots = useMemo(() => {
     const start = examStartTime;
+    const addMinutes = (date: Date, minutes: number) => new Date(date.getTime() + minutes * 60000);
 
     // Group 1: MIL Subjects
     if (exam.subject.includes('HINDI (MIL)') || exam.subject.includes('URDU (MIL)') || exam.subject.includes('MAITHILI (MIL)')) {
       return {
-        omr: { start: new Date(start.getTime() + 0 * 60000), end: new Date(start.getTime() + 90 * 60000) }, // 2:00PM -> 3:30PM
-        answer: { start: new Date(start.getTime() + 0 * 60000), end: new Date(start.getTime() + 195 * 60000) }, // 2:00PM -> 5:15PM
-        attendanceA: { start: new Date(start.getTime() + 15 * 60000), end: new Date(start.getTime() + 30 * 60000) }, // 2:15PM -> 2:30PM
-        attendanceB: { start: new Date(start.getTime() + 20 * 60000), end: new Date(start.getTime() + 35 * 60000) }, // 2:20PM -> 2:35PM
+        omr: { start: start, end: addMinutes(start, 90) }, // 2:00 PM -> 3:30 PM
+        answer: { start: start, end: addMinutes(start, 195) }, // 2:00 PM -> 5:15 PM
+        attendanceA: { start: addMinutes(start, 15), end: addMinutes(start, 30) }, // 2:15 PM -> 2:30 PM
+        attendanceB: { start: addMinutes(start, 20), end: addMinutes(start, 35) }, // 2:20 PM -> 2:35 PM
       };
     }
-    // Group 3 & 4: Mathematics and SIL Subjects
+    // Group 3 &amp; 4: Mathematics and SIL Subjects
     if (exam.subject.includes('MATHEMATICS') || exam.subject.includes('SANSKRIT (SIL)') || exam.subject.includes('HINDI (SIL)')) {
       return {
-        omr: { start: new Date(start.getTime() + 0 * 60000), end: new Date(start.getTime() + 90 * 60000) }, // 9:30AM -> 11:00AM
-        answer: { start: new Date(start.getTime() + 0 * 60000), end: new Date(start.getTime() + 195 * 60000) }, // 9:30AM -> 12:45PM
-        attendanceA: { start: new Date(start.getTime() + 45 * 60000), end: new Date(start.getTime() + 60 * 60000) }, // 10:15AM -> 10:30AM
-        attendanceB: { start: new Date(start.getTime() + 70 * 60000), end: new Date(start.getTime() + 80 * 60000) }, // 10:40AM -> 10:50AM
+        omr: { start: start, end: addMinutes(start, 90) }, // 9:30 AM -> 11:00 AM
+        answer: { start: start, end: addMinutes(start, 195) }, // 9:30 AM -> 12:45 PM
+        attendanceA: { start: addMinutes(start, 45), end: addMinutes(start, 60) }, // 10:15 AM -> 10:30 AM
+        attendanceB: { start: addMinutes(start, 70), end: addMinutes(start, 80) }, // 10:40 AM -> 10:50 AM
       };
     }
-     // Group 2 & 5: Science and Social Science (Default)
+     // Group 2 &amp; 5: Science and Social Science (Default)
     return {
-      omr: { start: new Date(start.getTime() + 0 * 60000), end: new Date(start.getTime() + 75 * 60000) }, // 9:30AM -> 10:45AM
-      answer: { start: new Date(start.getTime() + 0 * 60000), end: new Date(start.getTime() + 165 * 60000) }, // 9:30AM -> 12:15PM
-      attendanceA: { start: new Date(start.getTime() + 20 * 60000), end: new Date(start.getTime() + 30 * 60000) }, // 9:50AM -> 10:00AM
-      attendanceB: { start: new Date(start.getTime() + 50 * 60000), end: new Date(start.getTime() + 60 * 60000) }, // 10:20AM -> 10:30AM
+      omr: { start: start, end: addMinutes(start, 75) }, // 9:30 AM -> 10:45 AM
+      answer: { start: start, end: addMinutes(start, 165) }, // 9:30 AM -> 12:15 PM
+      attendanceA: { start: addMinutes(start, 20), end: addMinutes(start, 30) }, // 9:50 AM -> 10:00 AM
+      attendanceB: { start: addMinutes(start, 50), end: addMinutes(start, 60) }, // 10:20 AM -> 10:30 AM
     };
   }, [examStartTime, exam.subject]);
   
@@ -438,7 +439,7 @@ export function ExamRoom({ exam }: { exam: Exam }) {
       </Card>
 
       <div className="grid md:grid-cols-2 gap-6">
-        {/* Attendance & Paper */}
+        {/* Attendance &amp; Paper */}
         <Card>
           <CardHeader><CardTitle>1. Pre-Exam Actions</CardTitle></CardHeader>
           <CardContent className="space-y-4">
