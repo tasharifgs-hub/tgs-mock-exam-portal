@@ -301,28 +301,30 @@ export function ExamRoom({ exam }: { exam: Exam }) {
     const start = examStartTime;
     const end = examEndTime;
 
-    if (exam.subject.includes('MIL')) { // Group 1
+    // Group 1: MIL Subjects
+    if (exam.subject.includes('HINDI (MIL)') || exam.subject.includes('URDU (MIL)') || exam.subject.includes('MAITHILI (MIL)')) {
       return {
-        omr: { start, end: new Date(start.getTime() + 90 * 60000) },
-        answer: { start, end },
-        attendanceA: { start: new Date(start.getTime() + 15 * 60000), end: new Date(start.getTime() + 30 * 60000) },
-        attendanceB: { start: new Date(start.getTime() + 20 * 60000), end: new Date(start.getTime() + 35 * 60000) },
+        omr: { start, end: new Date(start.getTime() + 90 * 60000) }, // 2:00PM -> 3:30PM
+        answer: { start, end }, // 2:00PM -> 5:15PM
+        attendanceA: { start: new Date(start.getTime() + 15 * 60000), end: new Date(start.getTime() + 30 * 60000) }, // 2:15PM -> 2:30PM
+        attendanceB: { start: new Date(start.getTime() + 20 * 60000), end: new Date(start.getTime() + 35 * 60000) }, // 2:20PM -> 2:35PM
       };
     }
-    if (exam.subject.includes('MATHEMATICS') || exam.subject.includes('SIL')) { // Group 3 & 4
+    // Group 3 & 4: Mathematics and SIL Subjects
+    if (exam.subject.includes('MATHEMATICS') || exam.subject.includes('SANSKRIT (SIL)') || exam.subject.includes('HINDI (SIL)')) {
       return {
-        omr: { start, end: new Date(start.getTime() + 90 * 60000) },
-        answer: { start, end },
-        attendanceA: { start: new Date(start.getTime() + 45 * 60000), end: new Date(start.getTime() + 60 * 60000) },
-        attendanceB: { start: new Date(start.getTime() + 70 * 60000), end: new Date(start.getTime() + 80 * 60000) },
+        omr: { start, end: new Date(start.getTime() + 90 * 60000) }, // 9:30AM -> 11:00AM
+        answer: { start, end }, // 9:30AM -> 12:45PM
+        attendanceA: { start: new Date(start.getTime() + 45 * 60000), end: new Date(start.getTime() + 60 * 60000) }, // 10:15AM -> 10:30AM
+        attendanceB: { start: new Date(start.getTime() + 70 * 60000), end: new Date(start.getTime() + 80 * 60000) }, // 10:40AM -> 10:50AM
       };
     }
-     // Group 2 & 5 (Science, Social Science)
+     // Group 2 & 5: Science and Social Science (Default)
     return {
-      omr: { start, end: new Date(start.getTime() + 75 * 60000) },
-      answer: { start, end },
-      attendanceA: { start: new Date(start.getTime() + 20 * 60000), end: new Date(start.getTime() + 30 * 60000) },
-      attendanceB: { start: new Date(start.getTime() + 50 * 60000), end: new Date(start.getTime() + 60 * 60000) },
+      omr: { start, end: new Date(start.getTime() + 75 * 60000) }, // 9:30AM -> 10:45AM
+      answer: { start, end }, // 9:30AM -> 12:15PM
+      attendanceA: { start: new Date(start.getTime() + 20 * 60000), end: new Date(start.getTime() + 30 * 60000) }, // 9:50AM -> 10:00AM
+      attendanceB: { start: new Date(start.getTime() + 50 * 60000), end: new Date(start.getTime() + 60 * 60000) }, // 10:20AM -> 10:30AM
     };
   }, [examStartTime, examEndTime, exam.subject]);
   
@@ -372,18 +374,24 @@ export function ExamRoom({ exam }: { exam: Exam }) {
 
     setIsDownloading(true);
     try {
+      // Using fetch to get the file as a blob
       const response = await fetch(questionPaperUrl);
       if (!response.ok) {
         throw new Error('Network response was not ok.');
       }
       const blob = await response.blob();
+      
+      // Create a temporary link to trigger the download
       const link = document.createElement('a');
       link.href = window.URL.createObjectURL(blob);
       link.download = `${exam.id}-question-paper.pdf`;
       document.body.appendChild(link);
       link.click();
+      
+      // Clean up the temporary link
       document.body.removeChild(link);
       window.URL.revokeObjectURL(link.href);
+
       toast({
         title: "Download Started",
         description: "Your question paper is downloading."
@@ -405,6 +413,8 @@ export function ExamRoom({ exam }: { exam: Exam }) {
       if (status !== 'ExamOngoing') return true;
 
       const slotTimes = timeSlots[slot];
+      if (!slotTimes) return true; // Failsafe
+
       return !(now >= slotTimes.start && now <= slotTimes.end);
       
   }, [status, timeSlots]);
@@ -492,7 +502,7 @@ export function ExamRoom({ exam }: { exam: Exam }) {
               <CardTitle className="flex items-center gap-2"><XCircle className="text-destructive"/> Important Alert</CardTitle>
               <CardDescription className="text-destructive">
                 {status === 'Finished' && "This exam has finished. Submissions are no longer accepted."}
-                {status === 'ExamOngoing' && !attendanceMarked && "You have not marked your attendance. Your submission may not be considered valid."}
+                {status === 'ExamOngoing' && !attendanceMarked && "You must mark your attendance. Your submission may not be considered valid otherwise."}
               </CardDescription>
             </CardHeader>
           </Card>
@@ -539,5 +549,3 @@ export function ExamRoom({ exam }: { exam: Exam }) {
     </div>
   );
 }
-
-    
