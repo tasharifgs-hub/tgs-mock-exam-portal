@@ -4,7 +4,7 @@ import Link from 'next/link';
 import { useAuth } from '@/hooks/useAuth';
 import { Card, CardHeader, CardTitle, CardDescription, CardContent } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
-import { ArrowRight, BookOpen, ClipboardCheck, Bell, UserCheck } from 'lucide-react';
+import { ArrowRight, BookOpen, ClipboardCheck, UserCheck } from 'lucide-react';
 import { examSchedule } from '@/lib/mock-data';
 
 export default function DashboardPage() {
@@ -29,13 +29,6 @@ export default function DashboardPage() {
       href: '/dashboard/exams',
       icon: ClipboardCheck,
       cta: 'Go to Exams'
-    },
-    {
-      title: 'AI Notifications',
-      description: 'Let our AI schedule smart reminders for your exams.',
-      href: '/dashboard/notifications',
-      icon: Bell,
-      cta: 'Setup Reminders'
     },
   ];
 
@@ -83,7 +76,7 @@ export default function DashboardPage() {
         </Card>
       </div>
 
-      <div className="grid gap-6 md:grid-cols-2 lg:grid-cols-3">
+      <div className="grid gap-6 md:grid-cols-2">
         {features.map((feature) => (
           <Card key={feature.title} className="flex flex-col">
             <CardHeader>
