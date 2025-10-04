@@ -299,13 +299,12 @@ export function ExamRoom({ exam }: { exam: Exam }) {
 
   const timeSlots = useMemo(() => {
     const start = examStartTime;
-    const end = examEndTime;
 
     // Group 1: MIL Subjects
     if (exam.subject.includes('HINDI (MIL)') || exam.subject.includes('URDU (MIL)') || exam.subject.includes('MAITHILI (MIL)')) {
       return {
-        omr: { start, end: new Date(start.getTime() + 90 * 60000) }, // 2:00PM -> 3:30PM
-        answer: { start, end }, // 2:00PM -> 5:15PM
+        omr: { start: new Date(start.getTime() + 0 * 60000), end: new Date(start.getTime() + 90 * 60000) }, // 2:00PM -> 3:30PM
+        answer: { start: new Date(start.getTime() + 0 * 60000), end: new Date(start.getTime() + 195 * 60000) }, // 2:00PM -> 5:15PM
         attendanceA: { start: new Date(start.getTime() + 15 * 60000), end: new Date(start.getTime() + 30 * 60000) }, // 2:15PM -> 2:30PM
         attendanceB: { start: new Date(start.getTime() + 20 * 60000), end: new Date(start.getTime() + 35 * 60000) }, // 2:20PM -> 2:35PM
       };
@@ -313,20 +312,20 @@ export function ExamRoom({ exam }: { exam: Exam }) {
     // Group 3 & 4: Mathematics and SIL Subjects
     if (exam.subject.includes('MATHEMATICS') || exam.subject.includes('SANSKRIT (SIL)') || exam.subject.includes('HINDI (SIL)')) {
       return {
-        omr: { start, end: new Date(start.getTime() + 90 * 60000) }, // 9:30AM -> 11:00AM
-        answer: { start, end }, // 9:30AM -> 12:45PM
+        omr: { start: new Date(start.getTime() + 0 * 60000), end: new Date(start.getTime() + 90 * 60000) }, // 9:30AM -> 11:00AM
+        answer: { start: new Date(start.getTime() + 0 * 60000), end: new Date(start.getTime() + 195 * 60000) }, // 9:30AM -> 12:45PM
         attendanceA: { start: new Date(start.getTime() + 45 * 60000), end: new Date(start.getTime() + 60 * 60000) }, // 10:15AM -> 10:30AM
         attendanceB: { start: new Date(start.getTime() + 70 * 60000), end: new Date(start.getTime() + 80 * 60000) }, // 10:40AM -> 10:50AM
       };
     }
      // Group 2 & 5: Science and Social Science (Default)
     return {
-      omr: { start, end: new Date(start.getTime() + 75 * 60000) }, // 9:30AM -> 10:45AM
-      answer: { start, end }, // 9:30AM -> 12:15PM
+      omr: { start: new Date(start.getTime() + 0 * 60000), end: new Date(start.getTime() + 75 * 60000) }, // 9:30AM -> 10:45AM
+      answer: { start: new Date(start.getTime() + 0 * 60000), end: new Date(start.getTime() + 165 * 60000) }, // 9:30AM -> 12:15PM
       attendanceA: { start: new Date(start.getTime() + 20 * 60000), end: new Date(start.getTime() + 30 * 60000) }, // 9:50AM -> 10:00AM
       attendanceB: { start: new Date(start.getTime() + 50 * 60000), end: new Date(start.getTime() + 60 * 60000) }, // 10:20AM -> 10:30AM
     };
-  }, [examStartTime, examEndTime, exam.subject]);
+  }, [examStartTime, exam.subject]);
   
   useEffect(() => {
     const updateStatus = () => {
@@ -528,7 +527,7 @@ export function ExamRoom({ exam }: { exam: Exam }) {
                 isDisabled={isSlotDisabled('answer')}
                 exam={exam}
             />
-            <UploadWorkflowCard
+            <UploadWorkflowcard
                 title="Attendance Sheet 'A'"
                 description={`Time: ${formatTime(timeSlots.attendanceA.start)} - ${formatTime(timeSlots.attendanceA.end)}`}
                 slotKey="attendanceA"
