@@ -4,7 +4,7 @@ import React, { useEffect, useState, useMemo, useCallback, useRef } from 'react'
 import { useAuth } from '@/hooks/useAuth';
 import { Exam } from '@/lib/types';
 import { storage } from '@/lib/firebase';
-import { ref, uploadBytes } from 'firebase/storage';
+import { ref, uploadBytes, getDownloadURL } from 'firebase/storage';
 import { useToast } from '../ui/use-toast';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle, CardFooter } from '../ui/card';
 import { Button } from '../ui/button';
@@ -303,7 +303,6 @@ export function ExamRoom({ exam }: { exam: Exam }) {
   const { studentData, completeTrial } = useAuth();
   const [status, setStatus] = useState<ExamStatus>('Pending');
   const [attendanceMarked, setAttendanceMarked] = useState(false);
-  const [questionPaperUrl, setQuestionPaperUrl] = useState<string>('#');
   const [isDownloading, setIsDownloading] = useState(false);
   const { toast } = useToast();
 
@@ -367,20 +366,6 @@ export function ExamRoom({ exam }: { exam: Exam }) {
     const interval = setInterval(updateStatus, 1000);
     return () => clearInterval(interval);
   }, [examStartTime, examEndTime, isTrial]);
-
-  useEffect(() => {
-    const fetchQuestionPaperUrl = async () => {
-      try {
-        const paperRef = ref(storage, `question-papers/${exam.id}.pdf`);
-        const url = await ref(storage, paperRef.fullPath).toString(); // This is not the right way to get URL, but keeping it as is from user code for now
-        setQuestionPaperUrl(url);
-      } catch (error) {
-        console.error("Error fetching question paper URL:", error);
-        setQuestionPaperUrl('#');
-      }
-    };
-    fetchQuestionPaperUrl();
-  }, [exam.id]);
   
   const handleMarkAttendance = () => {
     setAttendanceMarked(true);
@@ -391,48 +376,45 @@ export function ExamRoom({ exam }: { exam: Exam }) {
   };
 
   const handleDownloadPaper = async () => {
-    if (status !== 'ExamOngoing' && !isTrial || questionPaperUrl === '#' || isDownloading) {
-      toast({
-        variant: "destructive",
-        title: "Download Unavailable",
-        description: "The question paper can only be downloaded during the exam time slot."
-      });
-      return;
+    if (status !== 'ExamOngoing' && !isTrial) {
+        toast({
+            variant: "destructive",
+            title: "Download Unavailable",
+            description: "The question paper can only be downloaded during the exam time slot."
+        });
+        return;
     }
 
-    setIsDownloading(true);
-    try {
-      // This is a placeholder as the URL fetching is incorrect.
-      // In a real scenario, this would use the fetched URL.
-      const fakeUrl = `/path/to/${exam.id}.pdf`;
-      const response = await fetch(fakeUrl);
-      if (!response.ok) {
-        throw new Error('Network response was not ok.');
-      }
-      const blob = await response.blob();
-      
-      const link = document.createElement('a');
-      link.href = window.URL.createObjectURL(blob);
-      link.download = `${exam.id}-question-paper.pdf`;
-      document.body.appendChild(link);
-      link.click();
-      
-      document.body.removeChild(link);
-      window.URL.revokeObjectURL(link.href);
+    if (isDownloading) return;
 
-      toast({
-        title: "Download Started",
-        description: "Your question paper is downloading."
-      })
-    } catch (error) {
-      console.error("Download error:", error);
-      toast({
-        variant: "destructive",
-        title: "Download Failed",
-        description: "Could not download the question paper. The link may be broken."
-      });
+    setIsDownloading(true);
+    toast({ title: "Preparing Download...", description: "Please wait while we fetch the paper." });
+
+    try {
+        const paperRef = ref(storage, `question-papers/${exam.id}.pdf`);
+        const url = await getDownloadURL(paperRef);
+        
+        // This opens the PDF in a new tab. Users can save from there.
+        window.open(url, '_blank');
+
+        toast({
+            title: "Download Ready!",
+            description: "Your question paper is opening in a new tab."
+        });
+
+    } catch (error: any) {
+        console.error("Download error:", error);
+        let description = "Could not download the question paper. Please try again later.";
+        if (error.code === 'storage/object-not-found') {
+            description = `The question paper for this exam (${exam.id}.pdf) has not been uploaded.`;
+        }
+        toast({
+            variant: "destructive",
+            title: "Download Failed",
+            description: description
+        });
     } finally {
-      setIsDownloading(false);
+        setIsDownloading(false);
     }
   };
 
@@ -524,7 +506,7 @@ export function ExamRoom({ exam }: { exam: Exam }) {
                 <p className="text-sm text-muted-foreground">Paper will unlock only when the exam begins.</p>
                  <Button 
                     onClick={handleDownloadPaper}
-                    disabled={(status !== 'ExamOngoing' && !isTrial) || questionPaperUrl === '#' || isDownloading} 
+                    disabled={(status !== 'ExamOngoing' && !isTrial) || isDownloading} 
                     className="w-full"
                   >
                     {isDownloading ? (
