@@ -527,7 +527,7 @@ export function ExamRoom({ exam }: { exam: Exam }) {
                 isDisabled={isSlotDisabled('answer')}
                 exam={exam}
             />
-            <UploadWorkflowcard
+            <UploadWorkflowCard
                 title="Attendance Sheet 'A'"
                 description={`Time: ${formatTime(timeSlots.attendanceA.start)} - ${formatTime(timeSlots.attendanceA.end)}`}
                 slotKey="attendanceA"
