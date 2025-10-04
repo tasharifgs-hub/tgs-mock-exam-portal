@@ -1,7 +1,7 @@
 import { Exam } from './types';
 
 // New subject structure
-export const compulsorySubjects: string[] = ['Science : 112', 'Mathematics : 110', 'Social Science : 111'];
+export const compulsorySubjects: string[] = ['SCIENCE : 112', 'MATHEMATICS : 110', 'SOCIAL SCIENCE : 111'];
 export const optionalMIL: string[] = ['HINDI (MIL) : 101', 'URDU (MIL) : 103', 'MAITHILI (MIL) : 104'];
 export const optionalSIL: string[] = ['SANSKRIT (SIL) : 105', 'HINDI (SIL) : 106'];
 
@@ -28,8 +28,8 @@ const createExam = (id: string, name: string, code: string, date: string, startT
 
     return {
         id,
-        name: subjectNameWithCode,
-        subject: subjectNameWithCode,
+        name: subjectNameWithCode.toUpperCase(),
+        subject: subjectNameWithCode.toUpperCase(),
         code,
         date: isoDate.toISOString(),
         startTime: formatTime(startTime),
@@ -45,9 +45,9 @@ export const examSchedule: Exam[] = [
     createExam('maithili-mil-104', 'MAITHILI (MIL)', '104', '2025-10-31', '14:00', '17:15'),
 
     // Core Subjects
-    createExam('science-112', 'Science', '112', '2025-11-01', '09:30', '12:15'),
-    createExam('mathematics-110', 'Mathematics', '110', '2025-11-02', '09:30', '12:45'),
-    createExam('social-science-111', 'Social Science', '111', '2025-11-04', '09:30', '12:15'),
+    createExam('science-112', 'SCIENCE', '112', '2025-11-01', '09:30', '12:15'),
+    createExam('mathematics-110', 'MATHEMATICS', '110', '2025-11-02', '09:30', '12:45'),
+    createExam('social-science-111', 'SOCIAL SCIENCE', '111', '2025-11-04', '09:30', '12:15'),
     
     // SIL Subjects
     createExam('sanskrit-sil-105', 'SANSKRIT (SIL)', '105', '2025-11-03', '09:30', '12:45'),
