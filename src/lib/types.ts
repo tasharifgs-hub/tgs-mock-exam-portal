@@ -19,6 +19,7 @@ export interface Exam {
   code: string;
   date: string;
   startTime: string;
+  endTime: string;
   durationMinutes: number;
   questionPaperUrl: string;
 }

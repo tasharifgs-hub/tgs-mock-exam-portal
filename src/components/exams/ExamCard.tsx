@@ -57,6 +57,19 @@ export function ExamCard({ exam }: ExamCardProps) {
 
   const [subjectName, subjectCode] = exam.subject.split(' : ');
 
+  const formatDuration = (minutes: number) => {
+    const hours = Math.floor(minutes / 60);
+    const remainingMinutes = minutes % 60;
+    let durationString = '';
+    if (hours > 0) {
+      durationString += `${hours} Hour${hours > 1 ? 's' : ''} `;
+    }
+    if (remainingMinutes > 0) {
+      durationString += `${remainingMinutes} Minute${remainingMinutes > 1 ? 's' : ''}`;
+    }
+    return durationString.trim();
+  };
+
   return (
     <Card className="flex flex-col transition-all hover:shadow-md hover:-translate-y-1">
       <CardHeader>
@@ -75,7 +88,9 @@ export function ExamCard({ exam }: ExamCardProps) {
         </div>
         <div className="flex items-center">
             <Clock className="mr-2 h-4 w-4" />
-            <span>{exam.startTime} ({exam.durationMinutes} mins)</span>
+            <span>
+                {exam.startTime} - {exam.endTime} [{formatDuration(exam.durationMinutes)}]
+            </span>
         </div>
       </CardContent>
       <CardFooter>

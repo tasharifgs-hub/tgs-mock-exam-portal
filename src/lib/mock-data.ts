@@ -33,6 +33,7 @@ const createExam = (id: string, name: string, code: string, date: string, startT
         code,
         date: isoDate.toISOString(),
         startTime: formatTime(startTime),
+        endTime: formatTime(endTime),
         durationMinutes,
         questionPaperUrl: `/path/to/${id}.pdf`,
     };
