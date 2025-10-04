@@ -1,3 +1,4 @@
+
 'use client';
 
 import React, { useEffect, useState, useMemo, useCallback, useRef } from 'react';
@@ -307,14 +308,18 @@ const UploadWorkflowCard = ({
 
 
 export function ExamRoom({ exam }: { exam: Exam }) {
-  const { studentData, completeTrial } = useAuth();
+  const { studentData, completeTrial, markStudentAttendance } = useAuth();
   const [status, setStatus] = useState<ExamStatus>('Pending');
-  const [attendanceMarked, setAttendanceMarked] = useState(false);
   const [isDownloading, setIsDownloading] = useState(false);
   const { toast } = useToast();
 
   const isTrial = exam.id === 'mock-trial';
   const isTestExam = exam.id === 'test-999';
+
+  const attendanceMarked = useMemo(() => {
+    if (isTrial) return false; // Never show marked for trial
+    return !!studentData?.attendance?.[exam.id];
+  }, [studentData, exam.id, isTrial]);
 
   useEffect(() => {
     if (isTrial && studentData && !studentData.hasCompletedTrial) {
@@ -375,12 +380,25 @@ export function ExamRoom({ exam }: { exam: Exam }) {
     return () => clearInterval(interval);
   }, [examStartTime, examEndTime, isTrial, isTestExam]);
   
-  const handleMarkAttendance = () => {
-    setAttendanceMarked(true);
-    toast({
-      title: 'Attendance Marked!',
-      description: `Your attendance for ${exam.name} has been recorded.`,
-    });
+  const handleMarkAttendance = async () => {
+    if (isTrial) {
+        toast({ title: 'Trial Mode', description: 'Attendance marking is for practice.'});
+        return;
+    }
+    try {
+        await markStudentAttendance(exam.id);
+        toast({
+        title: 'Attendance Marked!',
+        description: `Your attendance for ${exam.name} has been recorded.`,
+        });
+    } catch (error) {
+        toast({
+            variant: 'destructive',
+            title: 'Error',
+            description: 'Could not mark attendance. Please try again.',
+        });
+        console.error('Attendance marking error:', error);
+    }
   };
 
   const handleDownloadPaper = async () => {
@@ -487,7 +505,7 @@ export function ExamRoom({ exam }: { exam: Exam }) {
                 ) : (
                     <AlertDialog>
                       <AlertDialogTrigger asChild>
-                        <Button disabled={status !== 'ExamOngoing' && !isTrial && !isTestExam} className="w-full">
+                        <Button disabled={(status !== 'ExamOngoing' && !isTrial && !isTestExam) || isTrial} className="w-full">
                             <Clock className="mr-2 h-4 w-4"/> Mark Attendance
                         </Button>
                       </AlertDialogTrigger>
@@ -515,6 +533,7 @@ export function ExamRoom({ exam }: { exam: Exam }) {
                       </AlertDialogContent>
                     </AlertDialog>
                 )}
+                 {isTrial && <p className="text-xs text-muted-foreground pt-2">Attendance marking is disabled in trial mode.</p>}
               </div>
                <div className="space-y-2">
                 <div className="flex items-center gap-2 font-semibold"><FileDown /> Question Paper</div>
@@ -535,7 +554,7 @@ export function ExamRoom({ exam }: { exam: Exam }) {
           </CardContent>
         </Card>
 
-        { (status === 'Finished' || (status === 'ExamOngoing' && !attendanceMarked)) &&
+        { (status === 'Finished' || (status === 'ExamOngoing' && !attendanceMarked && !isTrial && !isTestExam)) &&
           <Card className="bg-destructive/10 border-destructive md:col-span-2">
             <CardHeader>
               <CardTitle className="flex items-center gap-2"><XCircle className="text-destructive"/> Important Alert</CardTitle>

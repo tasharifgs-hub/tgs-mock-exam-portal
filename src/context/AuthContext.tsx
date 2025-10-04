@@ -1,3 +1,4 @@
+
 'use client';
 
 import { createContext, useState, ReactNode, useEffect, useCallback } from 'react';
@@ -19,6 +20,7 @@ interface VerifiedStudent {
   mobileNo: string;
   subjects: string[];
   hasCompletedTrial?: boolean;
+  attendance?: Record<string, string>; // examId: timestamp
 }
 
 interface AuthContextType {
@@ -30,9 +32,10 @@ interface AuthContextType {
   subjects: string[];
   login: () => Promise<void>;
   logout: () => Promise<void>;
-  verifyStudent: (studentData: Omit<VerifiedStudent, 'subjects' | 'email' | 'uid' | 'hasCompletedTrial'>) => Promise<void>;
+  verifyStudent: (studentData: Omit<VerifiedStudent, 'subjects' | 'email' | 'uid' | 'hasCompletedTrial' | 'attendance'>) => Promise<void>;
   setSubjects: (subjects: string[]) => void;
   completeTrial: () => Promise<void>;
+  markStudentAttendance: (examId: string) => Promise<void>;
 }
 
 export const AuthContext = createContext<AuthContextType | undefined>(undefined);
@@ -110,7 +113,7 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
     }
   };
 
-  const verifyStudent = async (verificationData: Omit<VerifiedStudent, 'subjects' | 'email' | 'uid' | 'hasCompletedTrial'>) => {
+  const verifyStudent = async (verificationData: Omit<VerifiedStudent, 'subjects' | 'email' | 'uid' | 'hasCompletedTrial' | 'attendance'>) => {
     if (!auth.currentUser) throw new Error("User not authenticated.");
 
     const newStudentData: VerifiedStudent = {
@@ -119,6 +122,7 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
       email: auth.currentUser.email || '',
       subjects: defaultCompulsory,
       hasCompletedTrial: false,
+      attendance: {},
     };
 
     const studentDocRef = doc(db, 'students', auth.currentUser.uid);
@@ -144,6 +148,20 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
     }
   }, [studentData]);
 
+  const markStudentAttendance = useCallback(async (examId: string) => {
+    if (!studentData) return;
+    
+    const newAttendance = {
+        ...studentData.attendance,
+        [examId]: new Date().toISOString()
+    };
+
+    const studentDocRef = doc(db, 'students', studentData.uid);
+    await updateDoc(studentDocRef, { attendance: newAttendance });
+
+    setStudentData(prev => prev ? { ...prev, attendance: newAttendance } : null);
+  }, [studentData]);
+
   return (
     <AuthContext.Provider
       value={{
@@ -158,6 +176,7 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
         verifyStudent,
         setSubjects,
         completeTrial,
+        markStudentAttendance,
       }}
     >
       {children}
