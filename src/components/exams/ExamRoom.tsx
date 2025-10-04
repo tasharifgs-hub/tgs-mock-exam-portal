@@ -298,8 +298,12 @@ export function ExamRoom({ exam }: { exam: Exam }) {
   const examEndTime = useMemo(() => new Date(examStartTime.getTime() + exam.durationMinutes * 60000), [examStartTime, exam.durationMinutes]);
 
   const timeSlots = useMemo(() => {
+    const addMinutes = (date: Date, minutes: number) => {
+        const newDate = new Date(date);
+        newDate.setMinutes(newDate.getMinutes() + minutes);
+        return newDate;
+    };
     const start = examStartTime;
-    const addMinutes = (date: Date, minutes: number) => new Date(date.getTime() + minutes * 60000);
 
     // Group 1: MIL Subjects
     if (exam.subject.includes('HINDI (MIL)') || exam.subject.includes('URDU (MIL)') || exam.subject.includes('MAITHILI (MIL)')) {
@@ -310,7 +314,7 @@ export function ExamRoom({ exam }: { exam: Exam }) {
         attendanceB: { start: addMinutes(start, 20), end: addMinutes(start, 35) }, // 2:20 PM -> 2:35 PM
       };
     }
-    // Group 3 &amp; 4: Mathematics and SIL Subjects
+    // Group 3 & 4: Mathematics and SIL Subjects
     if (exam.subject.includes('MATHEMATICS') || exam.subject.includes('SANSKRIT (SIL)') || exam.subject.includes('HINDI (SIL)')) {
       return {
         omr: { start: start, end: addMinutes(start, 90) }, // 9:30 AM -> 11:00 AM
@@ -319,7 +323,7 @@ export function ExamRoom({ exam }: { exam: Exam }) {
         attendanceB: { start: addMinutes(start, 70), end: addMinutes(start, 80) }, // 10:40 AM -> 10:50 AM
       };
     }
-     // Group 2 &amp; 5: Science and Social Science (Default)
+     // Group 2 & 5: Science and Social Science (Default)
     return {
       omr: { start: start, end: addMinutes(start, 75) }, // 9:30 AM -> 10:45 AM
       answer: { start: start, end: addMinutes(start, 165) }, // 9:30 AM -> 12:15 PM
@@ -439,7 +443,7 @@ export function ExamRoom({ exam }: { exam: Exam }) {
       </Card>
 
       <div className="grid md:grid-cols-2 gap-6">
-        {/* Attendance &amp; Paper */}
+        {/* Attendance & Paper */}
         <Card>
           <CardHeader><CardTitle>1. Pre-Exam Actions</CardTitle></CardHeader>
           <CardContent className="space-y-4">
