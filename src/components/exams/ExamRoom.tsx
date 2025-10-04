@@ -131,15 +131,14 @@ export function ExamRoom({ exam }: { exam: Exam }) {
   useEffect(() => {
     const updateStatus = () => {
       const now = new Date();
-      if (now < attendanceWindowStart) setStatus('Pending');
-      else if (now >= attendanceWindowStart && now < examStartTime) setStatus('AttendanceOpen');
+      if (now < examStartTime) setStatus('Pending');
       else if (now >= examStartTime && now <= examEndTime) setStatus('ExamOngoing');
       else setStatus('Finished');
     };
     updateStatus();
     const interval = setInterval(updateStatus, 1000);
     return () => clearInterval(interval);
-  }, [attendanceWindowStart, examStartTime, examEndTime]);
+  }, [examStartTime, examEndTime]);
 
   useEffect(() => {
     const fetchQuestionPaperUrl = async () => {
@@ -233,13 +232,13 @@ export function ExamRoom({ exam }: { exam: Exam }) {
           <CardContent className="space-y-4">
               <div className="space-y-2">
                 <div className="flex items-center gap-2 font-semibold"><UserRoundCheck /> Attendance</div>
-                <p className="text-sm text-muted-foreground">Mark your attendance 15 mins before exam start.</p>
+                <p className="text-sm text-muted-foreground">You can mark your attendance anytime during the exam.</p>
                 {attendanceMarked ? (
                     <div className="flex items-center text-green-600 font-semibold"><CheckCircle className="mr-2 h-5 w-5"/> Attendance Marked</div>
                 ) : (
                     <AlertDialog>
                       <AlertDialogTrigger asChild>
-                        <Button disabled={status !== 'AttendanceOpen'} className="w-full">
+                        <Button disabled={status !== 'ExamOngoing'} className="w-full">
                             <Clock className="mr-2 h-4 w-4"/> Mark Attendance
                         </Button>
                       </AlertDialogTrigger>
@@ -267,8 +266,8 @@ export function ExamRoom({ exam }: { exam: Exam }) {
               </div>
                <div className="space-y-2">
                 <div className="flex items-center gap-2 font-semibold"><FileDown /> Question Paper</div>
-                <p className="text-sm text-muted-foreground">Paper will unlock when the exam begins.</p>
-                 <Button disabled={(status !== 'ExamOngoing' && status !== 'Finished') || questionPaperUrl === '#'} className="w-full" asChild>
+                <p className="text-sm text-muted-foreground">Paper will unlock only when the exam begins.</p>
+                 <Button disabled={status !== 'ExamOngoing' || questionPaperUrl === '#'} className="w-full" asChild>
                     <a href={questionPaperUrl} target="_blank" rel="noopener noreferrer">
                         <FileDown className="mr-2 h-4 w-4"/> Download Paper
                     </a>
