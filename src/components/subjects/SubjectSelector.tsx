@@ -1,3 +1,4 @@
+
 'use client';
 
 import { useAuth } from '@/hooks/useAuth';
@@ -14,7 +15,6 @@ export function SubjectSelector() {
   const { subjects: initialSubjects, setSubjects: saveSubjectsToDB, isLoading } = useAuth();
   const { toast } = useToast();
 
-  // Local state to manage selections before saving
   const [selectedSubjects, setSelectedSubjects] = useState<string[]>([]);
 
   useEffect(() => {
@@ -39,41 +39,12 @@ export function SubjectSelector() {
     }
 
     const newSubjects = [...compulsorySubjects, ...otherOptionalSubjects, subject];
-    setSelectedSubjects(newSubjects); // Update local state
+    setSelectedSubjects(newSubjects);
   };
   
-  if (isLoading || !initialSubjects.length) {
-    return (
-        <div className="space-y-8">
-            <Card>
-                <CardHeader>
-                    <Skeleton className="h-6 w-1/2" />
-                    <Skeleton className="h-4 w-3/4" />
-                </CardHeader>
-                <CardContent className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
-                    <Skeleton className="h-12 w-full" />
-                    <Skeleton className="h-12 w-full" />
-                    <Skeleton className="h-12 w-full" />
-                </CardContent>
-            </Card>
-             <Card>
-                <CardHeader>
-                    <Skeleton className="h-6 w-1/2" />
-                    <Skeleton className="h-4 w-3/4" />
-                </CardHeader>
-                <CardContent className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
-                    <Skeleton className="h-12 w-full" />
-                    <Skeleton className="h-12 w-full" />
-                </CardContent>
-            </Card>
-        </div>
-    );
-  }
-
-  const selectedMIL = selectedSubjects.find(s => optionalMIL.includes(s));
-  const selectedSIL = selectedSubjects.find(s => optionalSIL.includes(s));
-
   const handleSave = () => {
+    const selectedMIL = selectedSubjects.find(s => optionalMIL.includes(s));
+    const selectedSIL = selectedSubjects.find(s => optionalSIL.includes(s));
     if (!selectedMIL || !selectedSIL) {
       toast({
         title: "Invalid Selection",
@@ -82,13 +53,43 @@ export function SubjectSelector() {
       });
       return;
     }
-    // Now, we call the function to save to the database.
     saveSubjectsToDB(selectedSubjects);
     toast({
       title: "Subjects Saved!",
       description: "Your subject selection has been updated.",
     });
   };
+
+  if (isLoading || !selectedSubjects.length) {
+    return (
+      <div className="space-y-8">
+        <Card>
+          <CardHeader>
+            <Skeleton className="h-6 w-1/2" />
+            <Skeleton className="h-4 w-3/4" />
+          </CardHeader>
+          <CardContent className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+            <Skeleton className="h-12 w-full" />
+            <Skeleton className="h-12 w-full" />
+            <Skeleton className="h-12 w-full" />
+          </CardContent>
+        </Card>
+        <Card>
+          <CardHeader>
+            <Skeleton className="h-6 w-1/2" />
+            <Skeleton className="h-4 w-3/4" />
+          </CardHeader>
+          <CardContent className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+            <Skeleton className="h-12 w-full" />
+            <Skeleton className="h-12 w-full" />
+          </CardContent>
+        </Card>
+      </div>
+    );
+  }
+
+  const selectedMIL = selectedSubjects.find(s => optionalMIL.includes(s));
+  const selectedSIL = selectedSubjects.find(s => optionalSIL.includes(s));
 
   return (
     <div className="space-y-8">
@@ -112,14 +113,14 @@ export function SubjectSelector() {
           <CardDescription>Select one from this group.</CardDescription>
         </CardHeader>
         <CardContent>
-            <RadioGroup value={selectedMIL} onValueChange={(val) => handleOptionalChange(val, 'MIL')} className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+          <RadioGroup value={selectedMIL} onValueChange={(val) => handleOptionalChange(val, 'MIL')} className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
             {optionalMIL.map((subject) => (
-                <Label key={subject} htmlFor={subject} className="flex items-center space-x-3 rounded-md border p-4 has-[:checked]:bg-primary/10 has-[:checked]:border-primary transition-all">
-                    <RadioGroupItem value={subject} id={subject} />
-                    <span className="font-medium">{subject}</span>
-                </Label>
+              <Label key={subject} htmlFor={subject} className="flex items-center space-x-3 rounded-md border p-4 has-[:checked]:bg-primary/10 has-[:checked]:border-primary transition-all">
+                <RadioGroupItem value={subject} id={subject} />
+                <span className="font-medium">{subject}</span>
+              </Label>
             ))}
-            </RadioGroup>
+          </RadioGroup>
         </CardContent>
       </Card>
 
@@ -127,16 +128,16 @@ export function SubjectSelector() {
         <CardHeader>
           <CardTitle>Optional Subjects (SIL)</CardTitle>
           <CardDescription>Select one from this group.</CardDescription>
-        </Header>
+        </CardHeader>
         <CardContent>
-            <RadioGroup value={selectedSIL} onValueChange={(val) => handleOptionalChange(val, 'SIL')} className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+          <RadioGroup value={selectedSIL} onValueChange={(val) => handleOptionalChange(val, 'SIL')} className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
             {optionalSIL.map((subject) => (
-                <Label key={subject} htmlFor={subject} className="flex items-center space-x-3 rounded-md border p-4 has-[:checked]:bg-primary/10 has-[:checked]:border-primary transition-all">
-                    <RadioGroupItem value={subject} id={subject} />
-                    <span className="font-medium">{subject}</span>
-                </Label>
+              <Label key={subject} htmlFor={subject} className="flex items-center space-x-3 rounded-md border p-4 has-[:checked]:bg-primary/10 has-[:checked]:border-primary transition-all">
+                <RadioGroupItem value={subject} id={subject} />
+                <span className="font-medium">{subject}</span>
+              </Label>
             ))}
-            </RadioGroup>
+          </RadioGroup>
         </CardContent>
       </Card>
 
