@@ -4,8 +4,8 @@ import Link from 'next/link';
 import { useAuth } from '@/hooks/useAuth';
 import { Card, CardHeader, CardTitle, CardDescription, CardContent } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
-import { ArrowRight, BookOpen, ClipboardCheck, UserCheck, TestTube } from 'lucide-react';
-import { examSchedule } from '@/lib/mock-data';
+import { ArrowRight, BookOpen, ClipboardCheck, UserCheck, TestTube, CheckCircle } from 'lucide-react';
+import { examSchedule, compulsorySubjects } from '@/lib/mock-data';
 
 export default function DashboardPage() {
   const { studentData, subjects } = useAuth();
@@ -15,20 +15,24 @@ export default function DashboardPage() {
     .filter(exam => new Date(exam.date) > new Date())
     .sort((a, b) => new Date(a.date).getTime() - new Date(b.date).getTime());
 
+  const hasSelectedSubjects = subjects.length > compulsorySubjects.length;
+
   const features = [
     {
-      title: 'Select Subjects',
-      description: 'Choose your optional subjects for the exams.',
+      title: hasSelectedSubjects ? 'Subjects Selected' : 'Select Subjects',
+      description: hasSelectedSubjects ? 'You have confirmed your optional subjects.' : 'Choose your optional subjects for the exams.',
       href: '/dashboard/subjects',
-      icon: BookOpen,
-      cta: 'Choose Subjects'
+      icon: hasSelectedSubjects ? CheckCircle : BookOpen,
+      cta: hasSelectedSubjects ? 'View Selection' : 'Choose Subjects',
+      completed: hasSelectedSubjects,
     },
     {
       title: 'View Exams',
       description: 'Access your exam schedule, question papers, and upload sheets.',
       href: '/dashboard/exams',
       icon: ClipboardCheck,
-      cta: 'Go to Exams'
+      cta: 'Go to Exams',
+      completed: false,
     },
   ];
 
@@ -49,7 +53,9 @@ export default function DashboardPage() {
             </CardHeader>
             <CardContent>
                 <div className="text-2xl font-bold">{subjects.length}</div>
-                <p className="text-xs text-muted-foreground">3 Compulsory + {subjects.length - 3} Optional</p>
+                <p className="text-xs text-muted-foreground">
+                    {compulsorySubjects.length} Compulsory + {subjects.length - compulsorySubjects.length} Optional
+                </p>
             </CardContent>
         </Card>
         <Card>
@@ -81,8 +87,8 @@ export default function DashboardPage() {
           <Card key={feature.title} className="flex flex-col">
             <CardHeader>
                 <div className="flex items-center gap-4">
-                    <div className="bg-primary/10 p-3 rounded-md">
-                        <feature.icon className="h-6 w-6 text-primary" />
+                    <div className={`p-3 rounded-md ${feature.completed ? 'bg-green-100' : 'bg-primary/10'}`}>
+                        <feature.icon className={`h-6 w-6 ${feature.completed ? 'text-green-600' : 'text-primary'}`} />
                     </div>
                     <div>
                         <CardTitle>{feature.title}</CardTitle>
@@ -91,9 +97,11 @@ export default function DashboardPage() {
                 </div>
             </CardHeader>
             <CardContent className="flex-grow flex items-end">
-              <Button asChild className="w-full mt-auto">
+              <Button asChild className="w-full mt-auto" variant={feature.completed ? 'secondary' : 'default'}>
                 <Link href={feature.href}>
-                  {feature.cta} <ArrowRight className="ml-2 h-4 w-4" />
+                  {feature.completed ? <CheckCircle className="mr-2 h-4 w-4" /> : null}
+                  {feature.cta} 
+                  {feature.completed ? null : <ArrowRight className="ml-2 h-4 w-4" />}
                 </Link>
               </Button>
             </CardContent>
