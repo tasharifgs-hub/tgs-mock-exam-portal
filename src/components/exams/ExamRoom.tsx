@@ -111,6 +111,7 @@ export function ExamRoom({ exam }: { exam: Exam }) {
   const [status, setStatus] = useState<ExamStatus>('Pending');
   const [attendanceMarked, setAttendanceMarked] = useState(false);
   const [questionPaperUrl, setQuestionPaperUrl] = useState<string>('#');
+  const [isDownloading, setIsDownloading] = useState(false);
   const { toast } = useToast();
 
   const [uploadSlots, setUploadSlots] = useState<Record<UploadSlot, UploadSlotState>>({
@@ -122,8 +123,7 @@ export function ExamRoom({ exam }: { exam: Exam }) {
 
   const examStartTime = useMemo(() => new Date(exam.date), [exam.date]);
   const examEndTime = useMemo(() => new Date(examStartTime.getTime() + exam.durationMinutes * 60000), [examStartTime, exam.durationMinutes]);
-  const attendanceWindowStart = useMemo(() => new Date(examStartTime.getTime() - 15 * 60000), [examStartTime]);
-
+  
   const omrCloseTime = useMemo(() => new Date(examStartTime.getTime() + (exam.durationMinutes / 2) * 60000), [examStartTime, exam.durationMinutes]);
   const attendanceSheetsOpenTime = useMemo(() => new Date(examStartTime.getTime() + 30 * 60000), [examStartTime]);
   const attendanceSheetsCloseTime = useMemo(() => new Date(attendanceSheetsOpenTime.getTime() + 15 * 60000), [attendanceSheetsOpenTime]);
@@ -162,6 +162,46 @@ export function ExamRoom({ exam }: { exam: Exam }) {
     });
   };
 
+  const handleDownloadPaper = async () => {
+    if (status !== 'ExamOngoing' || questionPaperUrl === '#' || isDownloading) {
+      toast({
+        variant: "destructive",
+        title: "Download Unavailable",
+        description: "The question paper is not available for download at this time."
+      });
+      return;
+    }
+
+    setIsDownloading(true);
+    try {
+      const response = await fetch(questionPaperUrl);
+      if (!response.ok) {
+        throw new Error('Network response was not ok.');
+      }
+      const blob = await response.blob();
+      const link = document.createElement('a');
+      link.href = window.URL.createObjectURL(blob);
+      link.download = `${exam.id}-question-paper.pdf`;
+      document.body.appendChild(link);
+      link.click();
+      document.body.removeChild(link);
+      window.URL.revokeObjectURL(link.href);
+      toast({
+        title: "Download Started",
+        description: "Your question paper is downloading."
+      })
+    } catch (error) {
+      console.error("Download error:", error);
+      toast({
+        variant: "destructive",
+        title: "Download Failed",
+        description: "Could not download the question paper. Please check your connection and try again."
+      });
+    } finally {
+      setIsDownloading(false);
+    }
+  };
+
   const handleFileSelect = (slot: UploadSlot, file: File | null) => {
     setUploadSlots(prev => ({...prev, [slot]: {...prev[slot], file }}));
   }
@@ -180,8 +220,6 @@ export function ExamRoom({ exam }: { exam: Exam }) {
 
     try {
         await uploadBytes(fileRef, currentState.file);
-        // Note: For progress, you'd use `uploadBytesResumable` and listen to state_changed events.
-        // This is a simplified version.
         setUploadSlots(prev => ({
             ...prev,
             [slot]: { ...prev[slot], isUploading: false, progress: 100, uploadFinished: true }
@@ -267,10 +305,17 @@ export function ExamRoom({ exam }: { exam: Exam }) {
                <div className="space-y-2">
                 <div className="flex items-center gap-2 font-semibold"><FileDown /> Question Paper</div>
                 <p className="text-sm text-muted-foreground">Paper will unlock only when the exam begins.</p>
-                 <Button disabled={status !== 'ExamOngoing' || questionPaperUrl === '#'} className="w-full" asChild>
-                    <a href={questionPaperUrl} target="_blank" rel="noopener noreferrer">
-                        <FileDown className="mr-2 h-4 w-4"/> Download Paper
-                    </a>
+                 <Button 
+                    onClick={handleDownloadPaper}
+                    disabled={status !== 'ExamOngoing' || questionPaperUrl === '#' || isDownloading} 
+                    className="w-full"
+                  >
+                    {isDownloading ? (
+                      <Loader2 className="mr-2 h-4 w-4 animate-spin"/>
+                    ) : (
+                      <FileDown className="mr-2 h-4 w-4"/>
+                    )}
+                    {isDownloading ? 'Downloading...' : 'Download Paper'}
                 </Button>
               </div>
           </CardContent>
@@ -337,3 +382,5 @@ export function ExamRoom({ exam }: { exam: Exam }) {
     </div>
   );
 }
+
+    
