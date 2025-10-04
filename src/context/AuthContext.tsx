@@ -1,7 +1,7 @@
 'use client';
 
 import { createContext, useState, ReactNode, useEffect } from 'react';
-import { User } from '@/lib/types';
+import { User as AppUser } from '@/lib/types';
 import { compulsorySubjects as defaultCompulsory } from '@/lib/mock-data';
 import { auth, db } from '@/lib/firebase';
 import { GoogleAuthProvider, signInWithPopup, signOut, onAuthStateChanged, User as FirebaseUser } from 'firebase/auth';
@@ -21,7 +21,7 @@ interface VerifiedStudent {
 }
 
 interface AuthContextType {
-  user: User | null;
+  user: AppUser | null;
   studentData: VerifiedStudent | null; // Use the more detailed interface
   isAuthenticated: boolean;
   isVerified: boolean;
@@ -36,12 +36,12 @@ interface AuthContextType {
 export const AuthContext = createContext<AuthContextType | undefined>(undefined);
 
 export const AuthProvider = ({ children }: { children: ReactNode }) => {
-  const [user, setUser] = useState<User | null>(null);
+  const [user, setUser] = useState<AppUser | null>(null);
   const [studentData, setStudentData] = useState<VerifiedStudent | null>(null);
-  const [isLoading, setIsLoading] = useState<boolean>(true);
+  const [isLoading, setIsLoading] = useState<boolean>(true); // Start as true
 
-  const isUserAuthenticated = !!user;
-  const isStudentVerified = !!studentData;
+  const isAuthenticated = !!user;
+  const isVerified = !!studentData;
 
   const subjects = studentData?.subjects || defaultCompulsory;
 
@@ -49,7 +49,7 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
     const unsubscribe = onAuthStateChanged(auth, async (firebaseUser: FirebaseUser | null) => {
       try {
         if (firebaseUser) {
-          const userForContext: User = {
+          const userForContext: AppUser = {
             name: firebaseUser.displayName || 'User',
             email: firebaseUser.email || '',
           };
@@ -61,23 +61,27 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
           if (studentDocSnap.exists()) {
             setStudentData(studentDocSnap.data() as VerifiedStudent);
           } else {
-            setStudentData(null);
+            setStudentData(null); // Explicitly set to null if not verified
           }
         } else {
+          // User is signed out
           setUser(null);
           setStudentData(null);
         }
       } catch (error) {
         console.error("Auth state change error:", error);
+        // Ensure state is reset on error
         setUser(null);
         setStudentData(null);
       } finally {
+        // This is crucial: set loading to false AFTER all async operations are done
         setIsLoading(false);
       }
     });
 
+    // Cleanup subscription on unmount
     return () => unsubscribe();
-  }, []);
+  }, []); // Empty dependency array ensures this runs only once on mount
 
   const login = async () => {
     const provider = new GoogleAuthProvider();
@@ -108,7 +112,7 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
 
     const studentDocRef = doc(db, 'students', auth.currentUser.uid);
     await setDoc(studentDocRef, newStudentData);
-    setStudentData(newStudentData);
+    setStudentData(newStudentData); // Update state immediately
   };
   
   const setSubjects = async (newSubjects: string[]) => {
@@ -118,7 +122,7 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
     const studentDocRef = doc(db, 'students', studentData.uid);
     
     await setDoc(studentDocRef, updatedStudentData, { merge: true });
-    setStudentData(updatedStudentData);
+    setStudentData(updatedStudentData); // Update state immediately
   };
 
   return (
@@ -126,8 +130,8 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
       value={{
         user,
         studentData,
-        isAuthenticated: isUserAuthenticated,
-        isVerified: isStudentVerified,
+        isAuthenticated,
+        isVerified,
         isLoading,
         subjects,
         login,

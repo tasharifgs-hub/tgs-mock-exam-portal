@@ -12,7 +12,7 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
   const router = useRouter();
 
   useEffect(() => {
-    if (isLoading) return;
+    if (isLoading) return; // Wait until loading is complete
     if (!isAuthenticated) {
       router.replace('/login');
     } else if (!isVerified) {
@@ -20,9 +20,11 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
     }
   }, [isAuthenticated, isVerified, isLoading, router]);
 
+  // While loading, or if not authenticated/verified, show a full-screen loading skeleton.
+  // This prevents content flashing and ensures we wait for the auth state to be resolved.
   if (isLoading || !isAuthenticated || !isVerified) {
     return (
-        <div className="flex h-screen w-full items-center justify-center bg-background p-4">
+        <div className="flex h-screen w-full items-center justify-center bg-background">
             <div className="flex items-center space-x-4">
                 <Skeleton className="h-12 w-12 rounded-full" />
                 <div className="space-y-2">
@@ -34,6 +36,7 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
     );
   }
 
+  // Once confirmed, render the full dashboard layout
   return (
     <div className="flex min-h-screen w-full bg-background">
       <Sidebar />
