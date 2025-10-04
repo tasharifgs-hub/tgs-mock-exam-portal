@@ -25,21 +25,20 @@ export function SubjectSelector() {
   }, [initialSubjects]);
 
   const handleOptionalChange = (subject: string, group: 'MIL' | 'SIL') => {
-    let otherOptionalSubjects = selectedSubjects.filter(
-      (s) => !compulsorySubjects.includes(s)
-    );
+    // Start with compulsory subjects
+    let newSubjects = [...compulsorySubjects];
+    
+    // Determine the selections for both optional groups
+    const selectedMIL = group === 'MIL' ? subject : selectedSubjects.find(s => optionalMIL.includes(s));
+    const selectedSIL = group === 'SIL' ? subject : selectedSubjects.find(s => optionalSIL.includes(s));
 
-    if (group === 'MIL') {
-      otherOptionalSubjects = otherOptionalSubjects.filter(
-        (s) => !optionalMIL.includes(s)
-      );
-    } else { // SIL
-      otherOptionalSubjects = otherOptionalSubjects.filter(
-        (s) => !optionalSIL.includes(s)
-      );
+    if (selectedMIL) {
+      newSubjects.push(selectedMIL);
+    }
+    if (selectedSIL) {
+      newSubjects.push(selectedSIL);
     }
 
-    const newSubjects = [...compulsorySubjects, ...otherOptionalSubjects, subject];
     setSelectedSubjects(newSubjects);
   };
   
@@ -63,7 +62,7 @@ export function SubjectSelector() {
     });
   };
 
-  if (isLoading || !initialSubjects.length) {
+  if (isLoading || !selectedSubjects.length) {
     return (
       <div className="space-y-8">
         <Card>
