@@ -197,7 +197,12 @@ const UploadWorkflowCard = ({
           )}
         </CardFooter>
       </Card>
-      <DialogContent className="sm:max-w-[480px]">
+      <DialogContent 
+        className="sm:max-w-[480px]"
+        onInteractOutside={(e) => {
+          e.preventDefault();
+        }}
+      >
         <DialogHeader>
           <DialogTitle>Upload: {title}</DialogTitle>
           <DialogDescription>
