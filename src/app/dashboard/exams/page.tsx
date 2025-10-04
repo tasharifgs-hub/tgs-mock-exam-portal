@@ -19,10 +19,10 @@ export default function ExamsPage() {
     <div className="space-y-6">
       <div>
         <h1 className="text-3xl font-bold tracking-tight text-primary font-headline">
-          My Exams
+          YOUR MOCK EXAM'S ROOM
         </h1>
         <p className="text-muted-foreground">
-          Here is the schedule for your selected subjects. Click on an exam to enter the exam room.
+          Enter Your Digital Exam Room For Your selected Subjects. Mark Attendance, Question Papers, Upload your Sheets at One Click.
         </p>
       </div>
 
