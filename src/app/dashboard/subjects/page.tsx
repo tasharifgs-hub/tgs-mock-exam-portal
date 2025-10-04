@@ -5,10 +5,10 @@ export default function SubjectsPage() {
     <div className="space-y-6">
       <div>
         <h1 className="text-3xl font-bold tracking-tight text-primary font-headline">
-          Subject Selection
+          SELECT YOUR EXAM SUBJECTS
         </h1>
         <p className="text-muted-foreground">
-          Confirm your compulsory subjects and choose your optional ones for the upcoming exams.
+          Please choose Carefully your subjects , You Can't Change it After saving selection
         </p>
       </div>
       <SubjectSelector />
