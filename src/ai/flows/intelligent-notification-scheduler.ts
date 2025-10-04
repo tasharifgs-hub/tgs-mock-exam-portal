@@ -11,7 +11,6 @@
 
 import {ai} from '@/ai/genkit';
 import {z} from 'genkit';
-import {defineFlow} from 'genkit/flow';
 
 const ScheduleNotificationsInputSchema = z.object({
   examName: z.string().describe('The name of the exam.'),
@@ -42,7 +41,7 @@ const ScheduleNotificationsOutputSchema = z.object({
 
 export type ScheduleNotificationsOutput = z.infer<typeof ScheduleNotificationsOutputSchema>;
 
-export const scheduleNotifications = defineFlow(
+export const scheduleNotifications = ai.defineFlow(
   {
     name: 'scheduleNotifications',
     inputSchema: ScheduleNotificationsInputSchema,
@@ -76,6 +75,6 @@ export const scheduleNotifications = defineFlow(
       },
     });
 
-    return llmResponse.output() || { notificationTimings: [] };
+    return llmResponse.output || { notificationTimings: [] };
   }
 );
