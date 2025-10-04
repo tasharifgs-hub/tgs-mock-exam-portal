@@ -18,7 +18,7 @@ import { Progress } from '../ui/progress';
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, DialogTrigger } from '../ui/dialog';
 import QrScanner from 'react-qr-scanner';
 import { Alert, AlertTitle, AlertDescription } from '../ui/alert';
-import { format } from 'date-fns';
+import { format, toDate } from 'date-fns';
 
 type ExamStatus = 'Pending' | 'AttendanceOpen' | 'ExamOngoing' | 'Finished';
 type UploadSlot = 'omr' | 'answer' | 'attendanceA' | 'attendanceB';
@@ -294,43 +294,42 @@ export function ExamRoom({ exam }: { exam: Exam }) {
   const [isDownloading, setIsDownloading] = useState(false);
   const { toast } = useToast();
 
-  const examStartTime = useMemo(() => new Date(exam.date), [exam.date]);
+  const examStartTime = useMemo(() => toDate(exam.date), [exam.date]);
   const examEndTime = useMemo(() => new Date(examStartTime.getTime() + exam.durationMinutes * 60000), [examStartTime, exam.durationMinutes]);
 
-  const timeSlots = useMemo(() => {
-    const addMinutes = (date: Date, minutes: number) => {
-        const newDate = new Date(date);
-        newDate.setMinutes(newDate.getMinutes() + minutes);
-        return newDate;
-    };
-    const start = examStartTime;
+ const getTimeSlots = (exam: Exam) => {
+    const examDate = format(toDate(exam.date), 'yyyy-MM-dd');
 
     // Group 1: MIL Subjects
     if (exam.subject.includes('HINDI (MIL)') || exam.subject.includes('URDU (MIL)') || exam.subject.includes('MAITHILI (MIL)')) {
       return {
-        omr: { start: start, end: addMinutes(start, 90) }, // 2:00 PM -> 3:30 PM
-        answer: { start: start, end: addMinutes(start, 195) }, // 2:00 PM -> 5:15 PM
-        attendanceA: { start: addMinutes(start, 15), end: addMinutes(start, 30) }, // 2:15 PM -> 2:30 PM
-        attendanceB: { start: addMinutes(start, 20), end: addMinutes(start, 35) }, // 2:20 PM -> 2:35 PM
+        omr: { start: toDate(`${examDate}T14:00:00`), end: toDate(`${examDate}T15:30:00`) },
+        answer: { start: toDate(`${examDate}T14:00:00`), end: toDate(`${examDate}T17:15:00`) },
+        attendanceA: { start: toDate(`${examDate}T14:15:00`), end: toDate(`${examDate}T14:30:00`) },
+        attendanceB: { start: toDate(`${examDate}T14:20:00`), end: toDate(`${examDate}T14:35:00`) },
       };
     }
+    
     // Group 3 & 4: Mathematics and SIL Subjects
     if (exam.subject.includes('MATHEMATICS') || exam.subject.includes('SANSKRIT (SIL)') || exam.subject.includes('HINDI (SIL)')) {
       return {
-        omr: { start: start, end: addMinutes(start, 90) }, // 9:30 AM -> 11:00 AM
-        answer: { start: start, end: addMinutes(start, 195) }, // 9:30 AM -> 12:45 PM
-        attendanceA: { start: addMinutes(start, 45), end: addMinutes(start, 60) }, // 10:15 AM -> 10:30 AM
-        attendanceB: { start: addMinutes(start, 70), end: addMinutes(start, 80) }, // 10:40 AM -> 10:50 AM
+        omr: { start: toDate(`${examDate}T09:30:00`), end: toDate(`${examDate}T11:00:00`) },
+        answer: { start: toDate(`${examDate}T09:30:00`), end: toDate(`${examDate}T12:45:00`) },
+        attendanceA: { start: toDate(`${examDate}T10:15:00`), end: toDate(`${examDate}T10:30:00`) },
+        attendanceB: { start: toDate(`${examDate}T10:40:00`), end: toDate(`${examDate}T10:50:00`) },
       };
     }
-     // Group 2 & 5: Science and Social Science (Default)
+
+    // Group 2 & 5: Science and Social Science (Default)
     return {
-      omr: { start: start, end: addMinutes(start, 75) }, // 9:30 AM -> 10:45 AM
-      answer: { start: start, end: addMinutes(start, 165) }, // 9:30 AM -> 12:15 PM
-      attendanceA: { start: addMinutes(start, 20), end: addMinutes(start, 30) }, // 9:50 AM -> 10:00 AM
-      attendanceB: { start: addMinutes(start, 50), end: addMinutes(start, 60) }, // 10:20 AM -> 10:30 AM
+      omr: { start: toDate(`${examDate}T09:30:00`), end: toDate(`${examDate}T10:45:00`) },
+      answer: { start: toDate(`${examDate}T09:30:00`), end: toDate(`${examDate}T12:15:00`) },
+      attendanceA: { start: toDate(`${examDate}T09:50:00`), end: toDate(`${examDate}T10:00:00`) },
+      attendanceB: { start: toDate(`${examDate}T10:20:00`), end: toDate(`${examDate}T10:30:00`) },
     };
-  }, [examStartTime, exam.subject]);
+  };
+
+  const timeSlots = useMemo(() => getTimeSlots(exam), [exam]);
   
   useEffect(() => {
     const updateStatus = () => {
@@ -371,7 +370,7 @@ export function ExamRoom({ exam }: { exam: Exam }) {
       toast({
         variant: "destructive",
         title: "Download Unavailable",
-        description: "The question paper is not available for download at this time."
+        description: "The question paper can only be downloaded during the exam time slot."
       });
       return;
     }
