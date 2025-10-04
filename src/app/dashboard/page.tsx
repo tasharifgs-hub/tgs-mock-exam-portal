@@ -42,7 +42,7 @@ export default function DashboardPage() {
         <h1 className="text-3xl font-bold tracking-tight text-primary font-headline">
           Welcome back, {studentData?.name.split(' ')[0]}!
         </h1>
-        <p className="text-muted-foreground">Here's your portal at a glance. Good luck with your preparations!</p>
+        <p className="text-muted-foreground">Explore & Attempt Your Mock Exams BY TASHARIF GS</p>
       </div>
 
       <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-3">
