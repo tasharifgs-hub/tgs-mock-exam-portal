@@ -16,6 +16,7 @@ export interface Exam {
   id: string;
   name: string;
   subject: string;
+  code: string;
   date: string;
   startTime: string;
   durationMinutes: number;

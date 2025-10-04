@@ -1,34 +1,31 @@
 'use client';
 
 import { useAuth } from '@/hooks/useAuth';
-import { compulsorySubjects, optionalSubjects } from '@/lib/mock-data';
+import { compulsorySubjects, optionalMIL, optionalSIL } from '@/lib/mock-data';
 import { Button } from '@/components/ui/button';
-import { Checkbox } from '@/components/ui/checkbox';
 import { useToast } from '@/components/ui/use-toast';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '../ui/card';
 import { Skeleton } from '../ui/skeleton';
+import { RadioGroup, RadioGroupItem } from '../ui/radio-group';
+import { Label } from '../ui/label';
 
 export function SubjectSelector() {
   const { subjects, setSubjects, isLoading } = useAuth();
   const { toast } = useToast();
 
-  const handleSubjectChange = (subject: string, checked: boolean) => {
+  const handleOptionalChange = (subject: string, group: 'MIL' | 'SIL') => {
     if (!subjects) return;
-    const currentOptional = subjects.filter(s => !compulsorySubjects.includes(s));
+    
+    let otherGroupsSubjects = subjects.filter(s => !compulsorySubjects.includes(s));
 
-    if (checked) {
-      if (currentOptional.length < 2) {
-        setSubjects([...subjects, subject]);
-      } else {
-        toast({
-          title: "Selection Limit Reached",
-          description: "You can only select 2 optional subjects.",
-          variant: "destructive",
-        });
-      }
-    } else {
-      setSubjects(subjects.filter((s) => s !== subject));
+    if (group === 'MIL') {
+      otherGroupsSubjects = otherGroupsSubjects.filter(s => !optionalMIL.includes(s));
+    } else { // SIL
+      otherGroupsSubjects = otherGroupsSubjects.filter(s => !optionalSIL.includes(s));
     }
+
+    const newSubjects = [...compulsorySubjects, ...otherGroupsSubjects, subject];
+    setSubjects(newSubjects);
   };
   
   if (isLoading || !subjects) {
@@ -53,21 +50,20 @@ export function SubjectSelector() {
                 <CardContent className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
                     <Skeleton className="h-12 w-full" />
                     <Skeleton className="h-12 w-full" />
-                    <Skeleton className="h-12 w-full" />
-                    <Skeleton className="h-12 w-full" />
                 </CardContent>
             </Card>
         </div>
     );
   }
 
-  const selectedOptionalCount = subjects.filter(s => !compulsorySubjects.includes(s)).length;
+  const selectedMIL = subjects.find(s => optionalMIL.includes(s));
+  const selectedSIL = subjects.find(s => optionalSIL.includes(s));
 
   const handleSave = () => {
-    if (selectedOptionalCount !== 2) {
+    if (!selectedMIL || !selectedSIL) {
       toast({
         title: "Invalid Selection",
-        description: "Please select exactly 2 optional subjects.",
+        description: "Please select one subject from each optional group.",
         variant: "destructive",
       });
       return;
@@ -88,14 +84,8 @@ export function SubjectSelector() {
         </CardHeader>
         <CardContent className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
           {compulsorySubjects.map((subject) => (
-            <div key={subject} className="flex items-center space-x-3 rounded-md border p-4">
-              <Checkbox id={`compulsory-${subject}`} checked disabled />
-              <label
-                htmlFor={`compulsory-${subject}`}
-                className="text-sm font-medium leading-none peer-disabled:cursor-not-allowed peer-disabled:opacity-70"
-              >
-                {subject}
-              </label>
+            <div key={subject} className="flex items-center space-x-3 rounded-md border bg-muted p-4">
+              <p className="font-medium text-muted-foreground">{subject}</p>
             </div>
           ))}
         </CardContent>
@@ -103,31 +93,40 @@ export function SubjectSelector() {
 
       <Card>
         <CardHeader>
-          <CardTitle>Optional Subjects</CardTitle>
-          <CardDescription>Please select exactly 2 subjects from the list below. ({selectedOptionalCount}/2 selected)</CardDescription>
+          <CardTitle>Optional Subjects (MIL)</CardTitle>
+          <CardDescription>Select one from this group.</CardDescription>
         </CardHeader>
-        <CardContent className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
-          {optionalSubjects.map((subject) => (
-            <div key={subject} className="flex items-center space-x-3 rounded-md border p-4">
-              <Checkbox
-                id={subject}
-                checked={subjects.includes(subject)}
-                onCheckedChange={(checked) => handleSubjectChange(subject, checked as boolean)}
-                disabled={selectedOptionalCount >= 2 && !subjects.includes(subject)}
-              />
-              <label
-                htmlFor={subject}
-                className="text-sm font-medium leading-none peer-disabled:cursor-not-allowed peer-disabled:opacity-70"
-              >
-                {subject}
-              </label>
-            </div>
-          ))}
+        <CardContent>
+            <RadioGroup value={selectedMIL} onValueChange={(val) => handleOptionalChange(val, 'MIL')} className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+            {optionalMIL.map((subject) => (
+                <Label key={subject} htmlFor={subject} className="flex items-center space-x-3 rounded-md border p-4 has-[:checked]:bg-primary/10 has-[:checked]:border-primary transition-all">
+                    <RadioGroupItem value={subject} id={subject} />
+                    <span className="font-medium">{subject}</span>
+                </Label>
+            ))}
+            </RadioGroup>
+        </CardContent>
+      </Card>
+
+      <Card>
+        <CardHeader>
+          <CardTitle>Optional Subjects (SIL)</CardTitle>
+          <CardDescription>Select one from this group.</CardDescription>
+        </CardHeader>
+        <CardContent>
+            <RadioGroup value={selectedSIL} onValueChange={(val) => handleOptionalChange(val, 'SIL')} className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+            {optionalSIL.map((subject) => (
+                <Label key={subject} htmlFor={subject} className="flex items-center space-x-3 rounded-md border p-4 has-[:checked]:bg-primary/10 has-[:checked]:border-primary transition-all">
+                    <RadioGroupItem value={subject} id={subject} />
+                    <span className="font-medium">{subject}</span>
+                </Label>
+            ))}
+            </RadioGroup>
         </CardContent>
       </Card>
 
       <div className="flex justify-end">
-        <Button onClick={handleSave} disabled={selectedOptionalCount !== 2}>
+        <Button onClick={handleSave} disabled={!selectedMIL || !selectedSIL}>
           Save Selection
         </Button>
       </div>

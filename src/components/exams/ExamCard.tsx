@@ -2,10 +2,10 @@
 
 import Link from 'next/link';
 import { Exam } from '@/lib/types';
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
+import { Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
-import { ArrowRight, Calendar, Clock } from 'lucide-react';
+import { ArrowRight, Calendar, Clock, Hash } from 'lucide-react';
 import { format } from 'date-fns';
 import { useEffect, useState } from 'react';
 
@@ -60,29 +60,29 @@ export function ExamCard({ exam }: ExamCardProps) {
       <CardHeader>
         <div className="flex justify-between items-start">
             <div>
-                <CardTitle className="text-lg">{exam.name}</CardTitle>
-                <CardDescription>{exam.subject}</CardDescription>
+                <CardTitle className="text-lg">{exam.subject}</CardTitle>
+                <CardDescription>Subject Code: {exam.code}</CardDescription>
             </div>
             {isClient && <Badge variant={getBadgeVariant()}>{status}</Badge>}
         </div>
       </CardHeader>
-      <CardContent className="flex-grow flex flex-col justify-between">
-        <div className="space-y-2 text-sm text-muted-foreground mb-4">
-            <div className="flex items-center">
-                <Calendar className="mr-2 h-4 w-4" />
-                <span>{format(new Date(exam.date), 'EEEE, MMMM dd, yyyy')}</span>
-            </div>
-            <div className="flex items-center">
-                <Clock className="mr-2 h-4 w-4" />
-                <span>{exam.startTime} ({exam.durationMinutes} mins)</span>
-            </div>
+      <CardContent className="flex-grow space-y-2 text-sm text-muted-foreground">
+        <div className="flex items-center">
+            <Calendar className="mr-2 h-4 w-4" />
+            <span>{format(new Date(exam.date), 'EEEE, MMMM dd, yyyy')}</span>
         </div>
+        <div className="flex items-center">
+            <Clock className="mr-2 h-4 w-4" />
+            <span>{exam.startTime} ({exam.durationMinutes} mins)</span>
+        </div>
+      </CardContent>
+      <CardFooter>
         <Button asChild className="w-full mt-auto">
           <Link href={`/dashboard/exams/${exam.id}`}>
             Enter Exam Room <ArrowRight className="ml-2 h-4 w-4" />
           </Link>
         </Button>
-      </CardContent>
+      </CardFooter>
     </Card>
   );
 }

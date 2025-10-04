@@ -1,107 +1,54 @@
-import { Student, Exam } from './types';
+import { Exam } from './types';
 
-// This mock data is no longer used for verification but is kept for reference
-// and to avoid breaking other parts of the app that might still use it.
-export const students: Student[] = [
-  {
-    name: 'Aarav Sharma',
-    tgsRegistrationId: 'TGS2024001',
-    tgsUniqueId: 'UNIQUE001',
-    rollCode: 'RC01',
-    rollNumber: 'RN001',
-    mobileNo: '9876543210',
-  },
-  {
-    name: 'Sanya Verma',
-    tgsRegistrationId: 'TGS2024002',
-    tgsUniqueId: 'UNIQUE002',
-    rollCode: 'RC01',
-    rollNumber: 'RN002',
-    mobileNo: '9876543211',
-  },
-  {
-    name: 'Rohan Mehra',
-    tgsRegistrationId: 'TGS2024003',
-    tgsUniqueId: 'UNIQUE003',
-    rollCode: 'RC02',
-    rollNumber: 'RN003',
-    mobileNo: '9876543212',
-  },
-];
+// New subject structure
+export const compulsorySubjects: string[] = ['Science', 'Mathematics', 'Social Science'];
+export const optionalMIL: string[] = ['HINDI (MIL)', 'URDU (MIL)', 'MAITHILI (MIL)'];
+export const optionalSIL: string[] = ['SANSKRIT (SIL)', 'HINDI (SIL)'];
 
-export const compulsorySubjects: string[] = ['Mathematics', 'Science', 'Social Studies (SST)'];
-export const optionalSubjects: string[] = ['English', 'Hindi', 'Computer Science', 'Art'];
+const calculateDuration = (startTime: string, endTime: string): number => {
+    const [startHour, startMinute] = startTime.split(':').map(Number);
+    const [endHour, endMinute] = endTime.split(':').map(Number);
+    const startDate = new Date(0, 0, 0, startHour, startMinute, 0);
+    const endDate = new Date(0, 0, 0, endHour, endMinute, 0);
+    return (endDate.getTime() - startDate.getTime()) / 60000;
+};
 
-
-const getFutureDate = (days: number, hour: number, minute: number): Date => {
-    const date = new Date();
-    date.setDate(date.getDate() + days);
-    date.setHours(hour, minute, 0, 0);
-    return date;
+const formatTime = (time: string): string => {
+    const [hour, minute] = time.split(':').map(Number);
+    const ampm = hour >= 12 ? 'PM' : 'AM';
+    const formattedHour = hour % 12 === 0 ? 12 : hour % 12;
+    const formattedMinute = minute.toString().padStart(2, '0');
+    return `${formattedHour}:${formattedMinute} ${ampm}`;
 }
 
+const createExam = (id: string, name: string, code: string, date: string, startTime: string, endTime: string): Exam => {
+    const durationMinutes = calculateDuration(startTime, endTime);
+    const isoDate = new Date(`${date}T${startTime}:00`);
+
+    return {
+        id,
+        name,
+        subject: name,
+        code,
+        date: isoDate.toISOString(),
+        startTime: formatTime(startTime),
+        durationMinutes,
+        questionPaperUrl: `/path/to/${id}.pdf`,
+    };
+};
+
 export const examSchedule: Exam[] = [
-  {
-    id: 'math-01',
-    name: 'Mathematics Mid-Term',
-    subject: 'Mathematics',
-    date: getFutureDate(2, 9, 0).toISOString(),
-    startTime: '09:00 AM',
-    durationMinutes: 180,
-    questionPaperUrl: '/path/to/math-paper.pdf',
-  },
-  {
-    id: 'sci-01',
-    name: 'Science Mid-Term',
-    subject: 'Science',
-    date: getFutureDate(3, 14, 0).toISOString(),
-    startTime: '02:00 PM',
-    durationMinutes: 150,
-    questionPaperUrl: '/path/to/science-paper.pdf',
-  },
-  {
-    id: 'sst-01',
-    name: 'SST Mid-Term',
-    subject: 'Social Studies (SST)',
-    date: getFutureDate(4, 9, 0).toISOString(),
-    startTime: '09:00 AM',
-    durationMinutes: 180,
-    questionPaperUrl: '/path/to/sst-paper.pdf',
-  },
-  {
-    id: 'eng-01',
-    name: 'English Literature Final',
-    subject: 'English',
-    date: getFutureDate(5, 14, 0).toISOString(),
-    startTime: '02:00 PM',
-    durationMinutes: 120,
-    questionPaperUrl: '/path/to/english-paper.pdf',
-  },
-  {
-    id: 'hin-01',
-    name: 'Hindi Grammar Final',
-    subject: 'Hindi',
-    date: getFutureDate(6, 9, 0).toISOString(),
-    startTime: '09:00 AM',
-    durationMinutes: 120,
-    questionPaperUrl: '/path/to/hindi-paper.pdf',
-  },
-  {
-    id: 'cs-01',
-    name: 'Computer Science Practical',
-    subject: 'Computer Science',
-    date: getFutureDate(7, 9, 0).toISOString(),
-    startTime: '09:00 AM',
-    durationMinutes: 90,
-    questionPaperUrl: '/path/to/cs-paper.pdf',
-  },
-  {
-    id: 'art-01',
-    name: 'Art & Painting Final',
-    subject: 'Art',
-    date: getFutureDate(8, 13, 0).toISOString(),
-    startTime: '01:00 PM',
-    durationMinutes: 180,
-    questionPaperUrl: '/path/to/art-paper.pdf',
-  }
+    // MIL Subjects
+    createExam('hindi-mil-101', 'HINDI (MIL)', '101', '2025-10-31', '14:00', '17:15'),
+    createExam('urdu-mil-103', 'URDU (MIL)', '103', '2025-10-31', '14:00', '17:15'),
+    createExam('maithili-mil-104', 'MAITHILI (MIL)', '104', '2025-10-31', '14:00', '17:15'),
+
+    // Core Subjects
+    createExam('science-112', 'Science', '112', '2025-11-01', '09:30', '12:15'),
+    createExam('mathematics-110', 'Mathematics', '110', '2025-11-02', '09:30', '12:45'),
+    createExam('social-science-111', 'Social Science', '111', '2025-11-04', '09:30', '12:15'),
+    
+    // SIL Subjects
+    createExam('sanskrit-sil-105', 'SANSKRIT (SIL)', '105', '2025-11-03', '09:30', '12:45'),
+    createExam('hindi-sil-106', 'HINDI (SIL)', '106', '2025-11-03', '09:30', '12:45'),
 ];

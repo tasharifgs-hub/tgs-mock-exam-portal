@@ -1,46 +1,139 @@
 'use client';
 
+import React, { useEffect, useState, useMemo, useCallback } from 'react';
+import { useAuth } from '@/hooks/useAuth';
 import { Exam } from '@/lib/types';
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '../ui/card';
+import { storage } from '@/lib/firebase';
+import { ref, uploadBytes, getDownloadURL } from 'firebase/storage';
+import { useToast } from '../ui/use-toast';
+import { Card, CardContent, CardDescription, CardHeader, CardTitle, CardFooter } from '../ui/card';
 import { Button } from '../ui/button';
 import { Badge } from '../ui/badge';
 import Countdown from './Countdown';
-import { useEffect, useState } from 'react';
-import { useToast } from '../ui/use-toast';
-import { CheckCircle, Clock, FileDown, Loader2, Paperclip, Upload, UserRoundCheck, XCircle } from 'lucide-react';
 import { Input } from '../ui/input';
 import { Label } from '../ui/label';
-import { storage } from '@/lib/firebase';
-import { getDownloadURL, ref, uploadBytes } from 'firebase/storage';
-import { useAuth } from '@/hooks/useAuth';
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle, AlertDialogTrigger } from '../ui/alert-dialog';
+import { CheckCircle, Clock, FileDown, Loader2, Paperclip, Upload, UserRoundCheck, XCircle } from 'lucide-react';
+import { Progress } from '../ui/progress';
 
-interface ExamRoomProps {
-  exam: Exam;
+type ExamStatus = 'Pending' | 'AttendanceOpen' | 'ExamOngoing' | 'Finished';
+type UploadSlot = 'omr' | 'answer' | 'attendanceA' | 'attendanceB';
+
+interface UploadFile {
+  file: File;
+  progress: number;
+  error?: string;
+  url?: string;
 }
 
-type ExamStatus = 'Pending' | 'AttendanceOpen' | 'Ongoing' | 'Finished';
+interface UploadSlotState {
+  file: File | null;
+  isUploading: boolean;
+  progress: number;
+  uploadFinished: boolean;
+  error?: string;
+}
 
-export function ExamRoom({ exam }: ExamRoomProps) {
+const FileUploadCard = ({
+  title,
+  description,
+  slotKey,
+  maxSizeMB,
+  isDisabled,
+  onFileSelect,
+  onSubmit,
+  uploadState,
+}: {
+  title: string;
+  description: string;
+  slotKey: UploadSlot;
+  maxSizeMB: number;
+  isDisabled: boolean;
+  onFileSelect: (slot: UploadSlot, file: File | null) => void;
+  onSubmit: (slot: UploadSlot) => void;
+  uploadState: UploadSlotState;
+}) => {
+
+  const handleFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0] || null;
+    if (file && file.size > maxSizeMB * 1024 * 1024) {
+        alert(`File size must be less than ${maxSizeMB}MB.`);
+        e.target.value = ''; // Reset file input
+        onFileSelect(slotKey, null);
+    } else {
+        onFileSelect(slotKey, file);
+    }
+  };
+
+  return (
+    <Card className={isDisabled && !uploadState.uploadFinished ? 'bg-muted/50' : ''}>
+      <CardHeader>
+        <CardTitle className="text-lg">{title}</CardTitle>
+        <CardDescription>{description}</CardDescription>
+      </CardHeader>
+      <CardContent className="space-y-4">
+        {uploadState.uploadFinished ? (
+           <div className="flex items-center text-green-600 font-semibold"><CheckCircle className="mr-2 h-5 w-5"/> Uploaded Successfully</div>
+        ) : (
+          <>
+            <div className="grid w-full max-w-sm items-center gap-1.5">
+              <Label htmlFor={`${slotKey}-sheet`}>File (Max {maxSizeMB}MB)</Label>
+              <Input 
+                id={`${slotKey}-sheet`} 
+                type="file" 
+                accept="application/pdf,image/*" 
+                onChange={handleFileChange}
+                disabled={isDisabled || uploadState.isUploading}
+              />
+              {uploadState.file && <p className="text-xs flex items-center text-muted-foreground"><Paperclip className="h-3 w-3 mr-1"/>{uploadState.file.name}</p>}
+            </div>
+            {uploadState.isUploading && <Progress value={uploadState.progress} className="w-full" />}
+            {uploadState.error && <p className="text-xs text-destructive">{uploadState.error}</p>}
+          </>
+        )}
+      </CardContent>
+      <CardFooter>
+        <Button 
+          onClick={() => onSubmit(slotKey)} 
+          disabled={isDisabled || !uploadState.file || uploadState.isUploading || uploadState.uploadFinished} 
+          className="w-full"
+        >
+          {uploadState.isUploading ? <><Loader2 className="mr-2 h-4 w-4 animate-spin"/> Uploading...</> : <><Upload className="mr-2 h-4 w-4"/>Submit {title}</>}
+        </Button>
+      </CardFooter>
+    </Card>
+  );
+};
+
+
+export function ExamRoom({ exam }: { exam: Exam }) {
   const { studentData } = useAuth();
   const [status, setStatus] = useState<ExamStatus>('Pending');
   const [attendanceMarked, setAttendanceMarked] = useState(false);
-  const [omrSheet, setOmrSheet] = useState<File | null>(null);
-  const [answerSheet, setAnswerSheet] = useState<File | null>(null);
-  const [isUploading, setIsUploading] = useState(false);
   const [questionPaperUrl, setQuestionPaperUrl] = useState<string>('#');
   const { toast } = useToast();
 
-  const examStartTime = new Date(exam.date);
-  const examEndTime = new Date(examStartTime.getTime() + exam.durationMinutes * 60000);
-  const attendanceWindowStart = new Date(examStartTime.getTime() - 15 * 60000); // 15 mins before
+  const [uploadSlots, setUploadSlots] = useState<Record<UploadSlot, UploadSlotState>>({
+    omr: { file: null, isUploading: false, progress: 0, uploadFinished: false },
+    answer: { file: null, isUploading: false, progress: 0, uploadFinished: false },
+    attendanceA: { file: null, isUploading: false, progress: 0, uploadFinished: false },
+    attendanceB: { file: null, isUploading: false, progress: 0, uploadFinished: false },
+  });
+
+  const examStartTime = useMemo(() => new Date(exam.date), [exam.date]);
+  const examEndTime = useMemo(() => new Date(examStartTime.getTime() + exam.durationMinutes * 60000), [examStartTime, exam.durationMinutes]);
+  const attendanceWindowStart = useMemo(() => new Date(examStartTime.getTime() - 15 * 60000), [examStartTime]);
+
+  const omrCloseTime = useMemo(() => new Date(examStartTime.getTime() + (exam.durationMinutes / 2) * 60000), [examStartTime, exam.durationMinutes]);
+  const attendanceSheetsOpenTime = useMemo(() => new Date(examStartTime.getTime() + 30 * 60000), [examStartTime]);
+  const attendanceSheetsCloseTime = useMemo(() => new Date(attendanceSheetsOpenTime.getTime() + 15 * 60000), [attendanceSheetsOpenTime]);
 
   useEffect(() => {
     const updateStatus = () => {
       const now = new Date();
       if (now < attendanceWindowStart) setStatus('Pending');
       else if (now >= attendanceWindowStart && now < examStartTime) setStatus('AttendanceOpen');
-      else if (now >= examStartTime && now <= examEndTime) setStatus('Ongoing');
+      else if (now >= examStartTime && now <= examEndTime) setStatus('ExamOngoing');
       else setStatus('Finished');
     };
     updateStatus();
@@ -49,7 +142,6 @@ export function ExamRoom({ exam }: ExamRoomProps) {
   }, [attendanceWindowStart, examStartTime, examEndTime]);
 
   useEffect(() => {
-    // Fetch question paper URL when the component mounts or exam changes
     const fetchQuestionPaperUrl = async () => {
       try {
         const paperRef = ref(storage, `question-papers/${exam.id}.pdf`);
@@ -57,13 +149,12 @@ export function ExamRoom({ exam }: ExamRoomProps) {
         setQuestionPaperUrl(url);
       } catch (error) {
         console.error("Error fetching question paper URL:", error);
-        setQuestionPaperUrl('#'); // Reset if not found
+        setQuestionPaperUrl('#');
       }
     };
     fetchQuestionPaperUrl();
   }, [exam.id]);
-
-
+  
   const handleMarkAttendance = () => {
     setAttendanceMarked(true);
     toast({
@@ -72,64 +163,51 @@ export function ExamRoom({ exam }: ExamRoomProps) {
     });
   };
 
-  const handleFileUpload = (e: React.ChangeEvent<HTMLInputElement>, type: 'omr' | 'answer') => {
-    if(e.target.files && e.target.files[0]){
-        const file = e.target.files[0];
-        if (type === 'omr') setOmrSheet(file);
-        if (type === 'answer') setAnswerSheet(file);
-        toast({
-            title: "File Selected",
-            description: `${file.name} is ready for upload.`
-        })
-    }
+  const handleFileSelect = (slot: UploadSlot, file: File | null) => {
+    setUploadSlots(prev => ({...prev, [slot]: {...prev[slot], file }}));
   }
 
-  const handleUploadSheets = async () => {
-    if (!omrSheet || !answerSheet) {
-        toast({
-            variant: "destructive",
-            title: "Upload Error",
-            description: "Please select both OMR and Answer sheets.",
-        })
-        return;
-    }
-    if (!studentData) {
-        toast({ variant: "destructive", title: "Authentication Error", description: "Could not identify student." });
+  const handleUploadSheet = async (slot: UploadSlot) => {
+    const currentState = uploadSlots[slot];
+    if (!currentState.file || !studentData) {
+        toast({ variant: "destructive", title: "Upload Error", description: "No file selected or user not identified." });
         return;
     }
 
-    setIsUploading(true);
+    setUploadSlots(prev => ({...prev, [slot]: {...prev[slot], isUploading: true, progress: 0, error: undefined }}));
+    
+    const filePath = `submissions/${exam.id}/${studentData.tgsRegistrationId}/${slot}-${currentState.file.name}`;
+    const fileRef = ref(storage, filePath);
 
     try {
-        // Define storage paths
-        const omrPath = `submissions/${exam.id}/${studentData.tgsRegistrationId}/OMR-sheet-${omrSheet.name}`;
-        const answerPath = `submissions/${exam.id}/${studentData.tgsRegistrationId}/Answer-sheet-${answerSheet.name}`;
-        
-        const omrRef = ref(storage, omrPath);
-        const answerRef = ref(storage, answerPath);
-
-        // Upload both files
-        await uploadBytes(omrRef, omrSheet);
-        await uploadBytes(answerRef, answerSheet);
-
-        toast({
-            title: "Upload Successful!",
-            description: `Your sheets for ${exam.name} have been submitted.`
-        });
-        setOmrSheet(null);
-        setAnswerSheet(null);
-
+        await uploadBytes(fileRef, currentState.file);
+        // Note: For progress, you'd use `uploadBytesResumable` and listen to state_changed events.
+        // This is a simplified version.
+        setUploadSlots(prev => ({
+            ...prev,
+            [slot]: { ...prev[slot], isUploading: false, progress: 100, uploadFinished: true }
+        }));
+        toast({ title: "Upload Successful!", description: `${currentState.file.name} submitted.` });
     } catch(error) {
         console.error("File upload error:", error);
-        toast({
-            variant: "destructive",
-            title: "Upload Failed",
-            description: "There was an error submitting your files. Please try again."
-        })
-    } finally {
-        setIsUploading(false);
+        const errorMessage = "There was an error submitting your file. Please try again.";
+        setUploadSlots(prev => ({...prev, [slot]: {...prev[slot], isUploading: false, error: errorMessage }}));
+        toast({ variant: "destructive", title: "Upload Failed", description: errorMessage });
     }
-  }
+  };
+
+  const isSlotDisabled = useCallback((slot: UploadSlot) => {
+      const now = new Date();
+      if (status !== 'ExamOngoing') return true;
+      switch(slot) {
+          case 'omr': return now > omrCloseTime;
+          case 'answer': return false; // Always open during exam
+          case 'attendanceA':
+          case 'attendanceB':
+              return !(now >= attendanceSheetsOpenTime && now <= attendanceSheetsCloseTime);
+          default: return true;
+      }
+  }, [status, omrCloseTime, attendanceSheetsOpenTime, attendanceSheetsCloseTime]);
 
   return (
     <div className="space-y-6">
@@ -138,9 +216,9 @@ export function ExamRoom({ exam }: ExamRoomProps) {
           <div className="flex justify-between items-center">
             <div>
               <CardTitle className="text-2xl font-headline text-primary">{exam.name}</CardTitle>
-              <CardDescription>{exam.subject}</CardDescription>
+              <CardDescription>{exam.subject} - Code: {exam.code}</CardDescription>
             </div>
-            <Badge variant={status === 'Ongoing' ? "destructive" : 'default'}>{status}</Badge>
+            <Badge variant={status === 'ExamOngoing' ? "destructive" : 'default'}>{status}</Badge>
           </div>
         </CardHeader>
         <CardContent>
@@ -148,114 +226,115 @@ export function ExamRoom({ exam }: ExamRoomProps) {
         </CardContent>
       </Card>
 
-      <div className="grid md:grid-cols-3 gap-6">
-        {/* Attendance */}
+      <div className="grid md:grid-cols-2 gap-6">
+        {/* Attendance & Paper */}
         <Card>
-          <CardHeader>
-            <div className="flex items-center gap-2">
-                <UserRoundCheck />
-                <CardTitle className="text-lg">1. Attendance</CardTitle>
-            </div>
-            <CardDescription>Mark your attendance within 15 mins before the exam starts.</CardDescription>
-          </CardHeader>
-          <CardContent>
-            {attendanceMarked ? (
-                <div className="flex items-center text-green-600 font-semibold"><CheckCircle className="mr-2 h-5 w-5"/> Attendance Marked</div>
-            ) : (
-                <AlertDialog>
-                  <AlertDialogTrigger asChild>
-                    <Button disabled={status !== 'AttendanceOpen'} className="w-full">
-                        <Clock className="mr-2 h-4 w-4"/> Mark Attendance
-                    </Button>
-                  </AlertDialogTrigger>
-                  <AlertDialogContent>
-                    <AlertDialogHeader>
-                      <AlertDialogTitle>Confirm Your Details</AlertDialogTitle>
-                      <AlertDialogDescription>
-                        Please confirm that these details are correct before marking your attendance. This action cannot be undone.
-                      </AlertDialogDescription>
-                    </AlertDialogHeader>
-                    {studentData && (
-                        <div className="text-sm rounded-md border p-4 space-y-2 bg-muted/50">
-                            <div className="font-semibold">{studentData.name}</div>
-                            <div className="text-muted-foreground">Reg ID: {studentData.tgsRegistrationId}</div>
-                            <div className="text-muted-foreground">Roll No: {studentData.rollCode}-{studentData.rollNumber}</div>
-                        </div>
-                    )}
-                    <AlertDialogFooter>
-                      <AlertDialogCancel>Cancel</AlertDialogCancel>
-                      <AlertDialogAction onClick={handleMarkAttendance}>Confirm & Mark Attendance</AlertDialogAction>
-                    </AlertDialogFooter>
-                  </AlertDialogContent>
-                </AlertDialog>
-            )}
-            {status === 'AttendanceOpen' && !attendanceMarked && <p className="text-xs text-muted-foreground mt-2">Attendance window is now open!</p>}
-          </CardContent>
-        </Card>
-
-        {/* Question Paper */}
-        <Card>
-          <CardHeader>
-            <div className="flex items-center gap-2">
-                <FileDown />
-                <CardTitle className="text-lg">2. Question Paper</CardTitle>
-            </div>
-            <CardDescription>The paper will be available once the exam starts.</CardDescription>
-          </CardHeader>
-          <CardContent>
-            <Button disabled={(status !== 'Ongoing' && status !== 'Finished') || questionPaperUrl === '#'} className="w-full" asChild>
-                <a href={questionPaperUrl} target="_blank" rel="noopener noreferrer">
-                    <FileDown className="mr-2 h-4 w-4"/> Download Paper
-                </a>
-            </Button>
-            {status === 'Pending' && <p className="text-xs text-muted-foreground mt-2">Paper is time-locked.</p>}
-            {questionPaperUrl === '#' && (status === 'Ongoing' || status === 'Finished') && <p className="text-xs text-destructive mt-2">Paper not found.</p>}
-          </CardContent>
-        </Card>
-
-        {/* Sheet Upload */}
-        <Card>
-          <CardHeader>
-            <div className="flex items-center gap-2">
-                <Upload />
-                <CardTitle className="text-lg">3. Upload Sheets</CardTitle>
-            </div>
-            <CardDescription>Upload OMR & Answer sheets before the time ends.</CardDescription>
-          </CardHeader>
+          <CardHeader><CardTitle>1. Pre-Exam Actions</CardTitle></CardHeader>
           <CardContent className="space-y-4">
-             <div className="grid w-full max-w-sm items-center gap-1.5">
-                <Label htmlFor="omr-sheet">OMR Sheet (PDF/Image)</Label>
-                <Input id="omr-sheet" type="file" accept="application/pdf,image/*" onChange={(e) => handleFileUpload(e, 'omr')} disabled={status !== 'Ongoing' || isUploading} />
-                {omrSheet && <p className="text-xs flex items-center text-muted-foreground"><Paperclip className="h-3 w-3 mr-1"/>{omrSheet.name}</p>}
-             </div>
-             <div className="grid w-full max-w-sm items-center gap-1.5">
-                <Label htmlFor="answer-sheet">Answer Sheet (PDF/Image)</Label>
-                <Input id="answer-sheet" type="file" accept="application/pdf,image/*" onChange={(e) => handleFileUpload(e, 'answer')} disabled={status !== 'Ongoing' || isUploading}/>
-                {answerSheet && <p className="text-xs flex items-center text-muted-foreground"><Paperclip className="h-3 w-3 mr-1"/>{answerSheet.name}</p>}
-             </div>
-            <Button onClick={handleUploadSheets} disabled={status !== 'Ongoing' || isUploading} className="w-full">
-              {isUploading ? (
-                <Loader2 className="mr-2 h-4 w-4 animate-spin"/>
-              ) : (
-                <Upload className="mr-2 h-4 w-4"/>
-              )}
-              {isUploading ? 'Submitting...' : 'Upload & Submit'}
-            </Button>
+              <div className="space-y-2">
+                <div className="flex items-center gap-2 font-semibold"><UserRoundCheck /> Attendance</div>
+                <p className="text-sm text-muted-foreground">Mark your attendance 15 mins before exam start.</p>
+                {attendanceMarked ? (
+                    <div className="flex items-center text-green-600 font-semibold"><CheckCircle className="mr-2 h-5 w-5"/> Attendance Marked</div>
+                ) : (
+                    <AlertDialog>
+                      <AlertDialogTrigger asChild>
+                        <Button disabled={status !== 'AttendanceOpen'} className="w-full">
+                            <Clock className="mr-2 h-4 w-4"/> Mark Attendance
+                        </Button>
+                      </AlertDialogTrigger>
+                      <AlertDialogContent>
+                        <AlertDialogHeader>
+                          <AlertDialogTitle>Confirm Your Details</AlertDialogTitle>
+                          <AlertDialogDescription>
+                            Confirm details before marking attendance. This is final.
+                          </AlertDialogDescription>
+                        </AlertDialogHeader>
+                        {studentData && (
+                            <div className="text-sm rounded-md border p-4 space-y-2 bg-muted/50">
+                                <div className="font-semibold">{studentData.name}</div>
+                                <div className="text-muted-foreground">Reg ID: {studentData.tgsRegistrationId}</div>
+                                <div className="text-muted-foreground">Roll No: {studentData.rollCode}-{studentData.rollNumber}</div>
+                            </div>
+                        )}
+                        <AlertDialogFooter>
+                          <AlertDialogCancel>Cancel</AlertDialogCancel>
+                          <AlertDialogAction onClick={handleMarkAttendance}>Confirm Attendance</AlertDialogAction>
+                        </AlertDialogFooter>
+                      </AlertDialogContent>
+                    </AlertDialog>
+                )}
+              </div>
+               <div className="space-y-2">
+                <div className="flex items-center gap-2 font-semibold"><FileDown /> Question Paper</div>
+                <p className="text-sm text-muted-foreground">Paper will unlock when the exam begins.</p>
+                 <Button disabled={(status !== 'ExamOngoing' && status !== 'Finished') || questionPaperUrl === '#'} className="w-full" asChild>
+                    <a href={questionPaperUrl} target="_blank" rel="noopener noreferrer">
+                        <FileDown className="mr-2 h-4 w-4"/> Download Paper
+                    </a>
+                </Button>
+              </div>
           </CardContent>
         </Card>
-      </div>
 
-       { (status === 'Finished' || (status === 'Ongoing' && !attendanceMarked)) &&
-          <Card className="bg-destructive/10 border-destructive">
+        { (status === 'Finished' || (status === 'ExamOngoing' && !attendanceMarked)) &&
+          <Card className="bg-destructive/10 border-destructive md:col-span-2">
             <CardHeader>
               <CardTitle className="flex items-center gap-2"><XCircle className="text-destructive"/> Important Alert</CardTitle>
               <CardDescription className="text-destructive">
                 {status === 'Finished' && "This exam has finished. Submissions are no longer accepted."}
-                {status === 'Ongoing' && !attendanceMarked && "You have not marked your attendance. Your submission may not be considered valid."}
+                {status === 'ExamOngoing' && !attendanceMarked && "You have not marked your attendance. Your submission may not be considered valid."}
               </CardDescription>
             </CardHeader>
           </Card>
        }
+      </div>
+
+       <Card>
+        <CardHeader><CardTitle>2. Upload Sheets</CardTitle><CardDescription>Upload your documents in their respective time windows.</CardDescription></CardHeader>
+        <CardContent className="grid md:grid-cols-2 lg:grid-cols-4 gap-6">
+            <FileUploadCard 
+                title="OMR Sheet"
+                description={`Closes after 50% of exam time. (${(exam.durationMinutes / 2)} mins)`}
+                slotKey="omr"
+                maxSizeMB={2}
+                isDisabled={isSlotDisabled('omr')}
+                onFileSelect={handleFileSelect}
+                onSubmit={handleUploadSheet}
+                uploadState={uploadSlots.omr}
+            />
+            <FileUploadCard 
+                title="Answer Sheet"
+                description="Remains open for the full exam duration."
+                slotKey="answer"
+                maxSizeMB={15}
+                isDisabled={isSlotDisabled('answer')}
+                onFileSelect={handleFileSelect}
+                onSubmit={handleUploadSheet}
+                uploadState={uploadSlots.answer}
+            />
+            <FileUploadCard 
+                title="Attendance Sheet 'A'"
+                description="Opens for 15 mins, 30 mins after exam starts."
+                slotKey="attendanceA"
+                maxSizeMB={2}
+                isDisabled={isSlotDisabled('attendanceA')}
+                onFileSelect={handleFileSelect}
+                onSubmit={handleUploadSheet}
+                uploadState={uploadSlots.attendanceA}
+            />
+            <FileUploadCard 
+                title="Attendance Sheet 'B'"
+                description="Opens for 15 mins, 30 mins after exam starts."
+                slotKey="attendanceB"
+                maxSizeMB={2}
+                isDisabled={isSlotDisabled('attendanceB')}
+                onFileSelect={handleFileSelect}
+                onSubmit={handleUploadSheet}
+                uploadState={uploadSlots.attendanceB}
+            />
+        </CardContent>
+       </Card>
     </div>
   );
 }
