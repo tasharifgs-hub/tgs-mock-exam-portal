@@ -1,11 +1,11 @@
 'use client';
 
-import { createContext, useState, ReactNode, useEffect } from 'react';
+import { createContext, useState, ReactNode, useEffect, useCallback } from 'react';
 import { User as AppUser } from '@/lib/types';
 import { compulsorySubjects as defaultCompulsory } from '@/lib/mock-data';
 import { auth, db } from '@/lib/firebase';
 import { GoogleAuthProvider, signInWithPopup, signOut, onAuthStateChanged, User as FirebaseUser } from 'firebase/auth';
-import { doc, getDoc, setDoc } from 'firebase/firestore';
+import { doc, getDoc, setDoc, updateDoc } from 'firebase/firestore';
 
 // Define a more detailed Student interface that will be stored in Firestore
 interface VerifiedStudent {
@@ -18,6 +18,7 @@ interface VerifiedStudent {
   rollNumber: string;
   mobileNo: string;
   subjects: string[];
+  hasCompletedTrial?: boolean;
 }
 
 interface AuthContextType {
@@ -29,8 +30,9 @@ interface AuthContextType {
   subjects: string[];
   login: () => Promise<void>;
   logout: () => Promise<void>;
-  verifyStudent: (studentData: Omit<VerifiedStudent, 'subjects' | 'email' | 'uid'>) => Promise<void>;
+  verifyStudent: (studentData: Omit<VerifiedStudent, 'subjects' | 'email' | 'uid' | 'hasCompletedTrial'>) => Promise<void>;
   setSubjects: (subjects: string[]) => void;
+  completeTrial: () => Promise<void>;
 }
 
 export const AuthContext = createContext<AuthContextType | undefined>(undefined);
@@ -100,7 +102,7 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
     }
   };
 
-  const verifyStudent = async (verificationData: Omit<VerifiedStudent, 'subjects' | 'email' | 'uid'>) => {
+  const verifyStudent = async (verificationData: Omit<VerifiedStudent, 'subjects' | 'email' | 'uid' | 'hasCompletedTrial'>) => {
     if (!auth.currentUser) throw new Error("User not authenticated.");
 
     const newStudentData: VerifiedStudent = {
@@ -108,6 +110,7 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
       uid: auth.currentUser.uid,
       email: auth.currentUser.email || '',
       subjects: defaultCompulsory,
+      hasCompletedTrial: false,
     };
 
     const studentDocRef = doc(db, 'students', auth.currentUser.uid);
@@ -125,6 +128,14 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
     setStudentData(updatedStudentData); // Update state immediately
   };
 
+  const completeTrial = useCallback(async () => {
+    if (studentData && !studentData.hasCompletedTrial) {
+      const studentDocRef = doc(db, 'students', studentData.uid);
+      await updateDoc(studentDocRef, { hasCompletedTrial: true });
+      setStudentData(prev => prev ? { ...prev, hasCompletedTrial: true } : null);
+    }
+  }, [studentData]);
+
   return (
     <AuthContext.Provider
       value={{
@@ -138,6 +149,7 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
         logout,
         verifyStudent,
         setSubjects,
+        completeTrial,
       }}
     >
       {children}

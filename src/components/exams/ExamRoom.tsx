@@ -13,14 +13,14 @@ import Countdown from './Countdown';
 import { Input } from '../ui/input';
 import { Label } from '../ui/label';
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle, AlertDialogTrigger } from '../ui/alert-dialog';
-import { CheckCircle, Clock, FileDown, Loader2, Paperclip, Upload, UserRoundCheck, XCircle, Camera, ScanLine, FileCheck2 } from 'lucide-react';
+import { CheckCircle, Clock, FileDown, Loader2, Paperclip, Upload, UserRoundCheck, XCircle, Camera, ScanLine, FileCheck2, Info } from 'lucide-react';
 import { Progress } from '../ui/progress';
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, DialogTrigger } from '../ui/dialog';
 import QrScanner from 'react-qr-scanner';
 import { Alert, AlertTitle, AlertDescription } from '../ui/alert';
 import { format, toDate } from 'date-fns';
 
-type ExamStatus = 'Pending' | 'AttendanceOpen' | 'ExamOngoing' | 'Finished';
+type ExamStatus = 'Pending' | 'AttendanceOpen' | 'ExamOngoing' | 'Finished' | 'Trial';
 type UploadSlot = 'omr' | 'answer' | 'attendanceA' | 'attendanceB';
 type UploadStep = 'confirm' | 'scan' | 'upload' | 'success';
 
@@ -42,6 +42,7 @@ const UploadWorkflowCard = ({
   slotKey,
   maxSizeMB,
   isDisabled,
+  isTrial,
   exam,
 }: {
   title: string;
@@ -49,6 +50,7 @@ const UploadWorkflowCard = ({
   slotKey: UploadSlot;
   maxSizeMB: number;
   isDisabled: boolean;
+  isTrial: boolean;
   exam: Exam;
 }) => {
   const { studentData } = useAuth();
@@ -130,6 +132,12 @@ const UploadWorkflowCard = ({
   };
 
   const handleUploadSheet = async () => {
+    if (isTrial) {
+        toast({ title: "Trial Mode", description: "File submission is disabled in trial mode." });
+        setUploadState(prev => ({ ...prev, step: 'success' }));
+        return;
+    }
+
     if (!uploadState.file || !studentData || !uploadState.barcodeData) {
         toast({ variant: "destructive", title: "Upload Error", description: "Missing file, barcode data, or student details." });
         return;
@@ -170,7 +178,7 @@ const UploadWorkflowCard = ({
             {isFinalStep && (
                 <div className="flex flex-col items-center justify-center text-center space-y-2 h-full">
                     <FileCheck2 className="h-12 w-12 text-green-600" />
-                    <p className="font-semibold">Upload Complete</p>
+                    <p className="font-semibold">{isTrial ? "Trial Step Complete" : "Upload Complete"}</p>
                     <p className="text-xs text-muted-foreground">{uploadState.file?.name}</p>
                 </div>
             )}
@@ -185,7 +193,7 @@ const UploadWorkflowCard = ({
           )}
            { isFinalStep && (
             <Button disabled className="w-full">
-              <CheckCircle className="mr-2 h-4 w-4" /> Uploaded
+              <CheckCircle className="mr-2 h-4 w-4" /> {isTrial ? "Practiced" : "Uploaded"}
             </Button>
           )}
         </CardFooter>
@@ -257,8 +265,9 @@ const UploadWorkflowCard = ({
                   {uploadState.file && <p className="text-xs text-muted-foreground">{uploadState.file.name}</p>}
               </div>
 
-               <Button onClick={handleUploadSheet} disabled={!uploadState.file || !uploadState.barcodeData} className="w-full">
-                  <Upload className="mr-2 h-4 w-4"/> Submit Sheet
+               <Button onClick={handleUploadSheet} disabled={!uploadState.file || !uploadState.barcodeData || uploadState.isUploading} className="w-full">
+                  {isTrial ? <Info className="mr-2 h-4 w-4" /> : <Upload className="mr-2 h-4 w-4"/>}
+                  {isTrial ? "Practice Submission (No Upload)" : "Submit Sheet"}
                </Button>
            </div>
         )}
@@ -275,8 +284,8 @@ const UploadWorkflowCard = ({
         {uploadState.step === 'success' && (
             <div className="flex flex-col items-center justify-center text-center space-y-4 h-48">
                 <CheckCircle className="h-12 w-12 text-green-600" />
-                <p className="text-xl font-semibold">Upload Complete!</p>
-                <p className="text-muted-foreground">Your file has been submitted successfully.</p>
+                <p className="text-xl font-semibold">{isTrial ? "Practice Complete!" : "Upload Complete!"}</p>
+                <p className="text-muted-foreground">{isTrial ? "You have successfully practiced the upload steps." : "Your file has been submitted successfully."}</p>
                 <Button onClick={resetWorkflow} className="w-full">Close</Button>
             </div>
         )}
@@ -287,17 +296,25 @@ const UploadWorkflowCard = ({
 
 
 export function ExamRoom({ exam }: { exam: Exam }) {
-  const { studentData } = useAuth();
+  const { studentData, completeTrial } = useAuth();
   const [status, setStatus] = useState<ExamStatus>('Pending');
   const [attendanceMarked, setAttendanceMarked] = useState(false);
   const [questionPaperUrl, setQuestionPaperUrl] = useState<string>('#');
   const [isDownloading, setIsDownloading] = useState(false);
   const { toast } = useToast();
 
+  const isTrial = exam.id === 'mock-trial';
+
+  useEffect(() => {
+    if (isTrial && studentData && !studentData.hasCompletedTrial) {
+      completeTrial();
+    }
+  }, [isTrial, studentData, completeTrial]);
+
   const examStartTime = useMemo(() => toDate(exam.date), [exam.date]);
   const examEndTime = useMemo(() => new Date(examStartTime.getTime() + exam.durationMinutes * 60000), [examStartTime, exam.durationMinutes]);
-
- const getTimeSlots = (exam: Exam) => {
+  
+  const getTimeSlots = useCallback((exam: Exam) => {
     const examDate = format(toDate(exam.date), 'yyyy-MM-dd');
 
     // Group 1: MIL Subjects
@@ -327,11 +344,15 @@ export function ExamRoom({ exam }: { exam: Exam }) {
       attendanceA: { start: toDate(`${examDate}T09:50:00`), end: toDate(`${examDate}T10:00:00`) },
       attendanceB: { start: toDate(`${examDate}T10:20:00`), end: toDate(`${examDate}T10:30:00`) },
     };
-  };
+  }, []);
 
-  const timeSlots = useMemo(() => getTimeSlots(exam), [exam]);
+  const timeSlots = useMemo(() => getTimeSlots(exam), [exam, getTimeSlots]);
   
   useEffect(() => {
+    if (isTrial) {
+        setStatus('Trial');
+        return;
+    }
     const updateStatus = () => {
       const now = new Date();
       if (now < examStartTime) setStatus('Pending');
@@ -341,7 +362,7 @@ export function ExamRoom({ exam }: { exam: Exam }) {
     updateStatus();
     const interval = setInterval(updateStatus, 1000);
     return () => clearInterval(interval);
-  }, [examStartTime, examEndTime]);
+  }, [examStartTime, examEndTime, isTrial]);
 
   useEffect(() => {
     const fetchQuestionPaperUrl = async () => {
@@ -366,7 +387,7 @@ export function ExamRoom({ exam }: { exam: Exam }) {
   };
 
   const handleDownloadPaper = async () => {
-    if (status !== 'ExamOngoing' || questionPaperUrl === '#' || isDownloading) {
+    if (status !== 'ExamOngoing' && !isTrial || questionPaperUrl === '#' || isDownloading) {
       toast({
         variant: "destructive",
         title: "Download Unavailable",
@@ -412,6 +433,8 @@ export function ExamRoom({ exam }: { exam: Exam }) {
   };
 
   const isSlotDisabled = useCallback((slot: UploadSlot) => {
+      if (isTrial) return false;
+
       const now = new Date();
       if (status !== 'ExamOngoing') return true;
 
@@ -420,9 +443,17 @@ export function ExamRoom({ exam }: { exam: Exam }) {
 
       return !(now >= slotTimes.start && now <= slotTimes.end);
       
-  }, [status, timeSlots]);
+  }, [status, timeSlots, isTrial]);
 
   const formatTime = (date: Date) => `${format(date, 'p')} (IST)`;
+
+  const getStatusBadgeVariant = () => {
+    switch(status) {
+        case 'ExamOngoing': return 'destructive';
+        case 'Trial': return 'secondary';
+        default: return 'default';
+    }
+  }
 
   return (
     <div className="space-y-6">
@@ -433,11 +464,12 @@ export function ExamRoom({ exam }: { exam: Exam }) {
               <CardTitle className="text-2xl font-headline text-primary">{exam.name}</CardTitle>
               <CardDescription>{exam.subject} - Code: {exam.code}</CardDescription>
             </div>
-            <Badge variant={status === 'ExamOngoing' ? "destructive" : 'default'}>{status}</Badge>
+            <Badge variant={getStatusBadgeVariant()}>{status}</Badge>
           </div>
         </CardHeader>
         <CardContent>
-          <Countdown targetDate={exam.date} prefix="Exam starts in:" />
+          {!isTrial && <Countdown targetDate={exam.date} prefix="Exam starts in:" />}
+          {isTrial && <p className="text-sm font-medium text-muted-foreground">This is a trial mode. Practice all features freely.</p>}
         </CardContent>
       </Card>
 
@@ -454,7 +486,7 @@ export function ExamRoom({ exam }: { exam: Exam }) {
                 ) : (
                     <AlertDialog>
                       <AlertDialogTrigger asChild>
-                        <Button disabled={status !== 'ExamOngoing'} className="w-full">
+                        <Button disabled={status !== 'ExamOngoing' && !isTrial} className="w-full">
                             <Clock className="mr-2 h-4 w-4"/> Mark Attendance
                         </Button>
                       </AlertDialogTrigger>
@@ -485,7 +517,7 @@ export function ExamRoom({ exam }: { exam: Exam }) {
                 <p className="text-sm text-muted-foreground">Paper will unlock only when the exam begins.</p>
                  <Button 
                     onClick={handleDownloadPaper}
-                    disabled={status !== 'ExamOngoing' || questionPaperUrl === '#' || isDownloading} 
+                    disabled={(status !== 'ExamOngoing' && !isTrial) || questionPaperUrl === '#' || isDownloading} 
                     className="w-full"
                   >
                     {isDownloading ? (
@@ -517,34 +549,38 @@ export function ExamRoom({ exam }: { exam: Exam }) {
         <CardContent className="grid md:grid-cols-2 lg:grid-cols-4 gap-6">
             <UploadWorkflowCard
                 title="OMR Sheet"
-                description={`Time: ${formatTime(timeSlots.omr.start)} - ${formatTime(timeSlots.omr.end)}`}
+                description={isTrial ? 'Time: Always Open' : `Time: ${formatTime(timeSlots.omr.start)} - ${formatTime(timeSlots.omr.end)}`}
                 slotKey="omr"
                 maxSizeMB={2}
                 isDisabled={isSlotDisabled('omr')}
+                isTrial={isTrial}
                 exam={exam}
             />
             <UploadWorkflowCard
                 title="Answer Sheet"
-                description={`Time: ${formatTime(timeSlots.answer.start)} - ${formatTime(timeSlots.answer.end)}`}
+                description={isTrial ? 'Time: Always Open' : `Time: ${formatTime(timeSlots.answer.start)} - ${formatTime(timeSlots.answer.end)}`}
                 slotKey="answer"
                 maxSizeMB={15}
                 isDisabled={isSlotDisabled('answer')}
+                isTrial={isTrial}
                 exam={exam}
             />
             <UploadWorkflowCard
                 title="Attendance Sheet 'A'"
-                description={`Time: ${formatTime(timeSlots.attendanceA.start)} - ${formatTime(timeSlots.attendanceA.end)}`}
+                description={isTrial ? 'Time: Always Open' : `Time: ${formatTime(timeSlots.attendanceA.start)} - ${formatTime(timeSlots.attendanceA.end)}`}
                 slotKey="attendanceA"
                 maxSizeMB={2}
                 isDisabled={isSlotDisabled('attendanceA')}
+                isTrial={isTrial}
                 exam={exam}
             />
             <UploadWorkflowCard
                 title="Attendance Sheet 'B'"
-                description={`Time: ${formatTime(timeSlots.attendanceB.start)} - ${formatTime(timeSlots.attendanceB.end)}`}
+                description={isTrial ? 'Time: Always Open' : `Time: ${formatTime(timeSlots.attendanceB.start)} - ${formatTime(timeSlots.attendanceB.end)}`}
                 slotKey="attendanceB"
                 maxSizeMB={2}
                 isDisabled={isSlotDisabled('attendanceB')}
+                isTrial={isTrial}
                 exam={exam}
             />
         </CardContent>

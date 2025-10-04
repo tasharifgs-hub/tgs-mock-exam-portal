@@ -40,6 +40,18 @@ const createExam = (id: string, name: string, code: string, date: string, startT
 };
 
 export const examSchedule: Exam[] = [
+    // Mock Trial
+    {
+        id: 'mock-trial',
+        name: 'MOCK TRIAL',
+        subject: 'MOCK TRIAL : 001',
+        code: '001',
+        date: new Date().toISOString(), // Today
+        startTime: 'Always Open',
+        endTime: 'Always Open',
+        durationMinutes: 0,
+        questionPaperUrl: `/path/to/mock-trial.pdf`,
+    },
     // MIL Subjects
     createExam('hindi-mil-101', 'HINDI (MIL)', '101', '2025-10-31', '14:00', '17:15'),
     createExam('urdu-mil-103', 'URDU (MIL)', '103', '2025-10-31', '14:00', '17:15'),
