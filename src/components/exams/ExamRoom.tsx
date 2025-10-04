@@ -18,6 +18,7 @@ import { Progress } from '../ui/progress';
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, DialogTrigger } from '../ui/dialog';
 import QrScanner from 'react-qr-scanner';
 import { Alert, AlertTitle, AlertDescription } from '../ui/alert';
+import { format } from 'date-fns';
 
 type ExamStatus = 'Pending' | 'AttendanceOpen' | 'ExamOngoing' | 'Finished';
 type UploadSlot = 'omr' | 'answer' | 'attendanceA' | 'attendanceB';
@@ -295,11 +296,36 @@ export function ExamRoom({ exam }: { exam: Exam }) {
 
   const examStartTime = useMemo(() => new Date(exam.date), [exam.date]);
   const examEndTime = useMemo(() => new Date(examStartTime.getTime() + exam.durationMinutes * 60000), [examStartTime, exam.durationMinutes]);
-  
-  const omrCloseTime = useMemo(() => new Date(examStartTime.getTime() + (exam.durationMinutes / 2) * 60000), [examStartTime, exam.durationMinutes]);
-  const attendanceSheetsOpenTime = useMemo(() => new Date(examStartTime.getTime() + 30 * 60000), [examStartTime]);
-  const attendanceSheetsCloseTime = useMemo(() => new Date(attendanceSheetsOpenTime.getTime() + 15 * 60000), [attendanceSheetsOpenTime]);
 
+  const timeSlots = useMemo(() => {
+    const start = examStartTime;
+    const end = examEndTime;
+
+    if (exam.subject.includes('MIL')) { // Group 1
+      return {
+        omr: { start, end: new Date(start.getTime() + 90 * 60000) },
+        answer: { start, end },
+        attendanceA: { start: new Date(start.getTime() + 15 * 60000), end: new Date(start.getTime() + 30 * 60000) },
+        attendanceB: { start: new Date(start.getTime() + 20 * 60000), end: new Date(start.getTime() + 35 * 60000) },
+      };
+    }
+    if (exam.subject.includes('MATHEMATICS') || exam.subject.includes('SIL')) { // Group 3 & 4
+      return {
+        omr: { start, end: new Date(start.getTime() + 90 * 60000) },
+        answer: { start, end },
+        attendanceA: { start: new Date(start.getTime() + 45 * 60000), end: new Date(start.getTime() + 60 * 60000) },
+        attendanceB: { start: new Date(start.getTime() + 70 * 60000), end: new Date(start.getTime() + 80 * 60000) },
+      };
+    }
+     // Group 2 & 5 (Science, Social Science)
+    return {
+      omr: { start, end: new Date(start.getTime() + 75 * 60000) },
+      answer: { start, end },
+      attendanceA: { start: new Date(start.getTime() + 20 * 60000), end: new Date(start.getTime() + 30 * 60000) },
+      attendanceB: { start: new Date(start.getTime() + 50 * 60000), end: new Date(start.getTime() + 60 * 60000) },
+    };
+  }, [examStartTime, examEndTime, exam.subject]);
+  
   useEffect(() => {
     const updateStatus = () => {
       const now = new Date();
@@ -377,15 +403,13 @@ export function ExamRoom({ exam }: { exam: Exam }) {
   const isSlotDisabled = useCallback((slot: UploadSlot) => {
       const now = new Date();
       if (status !== 'ExamOngoing') return true;
-      switch(slot) {
-          case 'omr': return now > omrCloseTime;
-          case 'answer': return false; // Always open during exam
-          case 'attendanceA':
-          case 'attendanceB':
-              return !(now >= attendanceSheetsOpenTime && now <= attendanceSheetsCloseTime);
-          default: return true;
-      }
-  }, [status, omrCloseTime, attendanceSheetsOpenTime, attendanceSheetsCloseTime]);
+
+      const slotTimes = timeSlots[slot];
+      return !(now >= slotTimes.start && now <= slotTimes.end);
+      
+  }, [status, timeSlots]);
+
+  const formatTime = (date: Date) => format(date, 'p');
 
   return (
     <div className="space-y-6">
@@ -480,7 +504,7 @@ export function ExamRoom({ exam }: { exam: Exam }) {
         <CardContent className="grid md:grid-cols-2 lg:grid-cols-4 gap-6">
             <UploadWorkflowCard
                 title="OMR Sheet"
-                description={`Closes after 50% of exam time. (${(exam.durationMinutes / 2)} mins)`}
+                description={`Time: ${formatTime(timeSlots.omr.start)} - ${formatTime(timeSlots.omr.end)}`}
                 slotKey="omr"
                 maxSizeMB={2}
                 isDisabled={isSlotDisabled('omr')}
@@ -488,7 +512,7 @@ export function ExamRoom({ exam }: { exam: Exam }) {
             />
             <UploadWorkflowCard
                 title="Answer Sheet"
-                description="Remains open for the full exam duration."
+                description={`Time: ${formatTime(timeSlots.answer.start)} - ${formatTime(timeSlots.answer.end)}`}
                 slotKey="answer"
                 maxSizeMB={15}
                 isDisabled={isSlotDisabled('answer')}
@@ -496,7 +520,7 @@ export function ExamRoom({ exam }: { exam: Exam }) {
             />
             <UploadWorkflowCard
                 title="Attendance Sheet 'A'"
-                description="Opens for 15 mins, 30 mins after exam starts."
+                description={`Time: ${formatTime(timeSlots.attendanceA.start)} - ${formatTime(timeSlots.attendanceA.end)}`}
                 slotKey="attendanceA"
                 maxSizeMB={2}
                 isDisabled={isSlotDisabled('attendanceA')}
@@ -504,7 +528,7 @@ export function ExamRoom({ exam }: { exam: Exam }) {
             />
             <UploadWorkflowCard
                 title="Attendance Sheet 'B'"
-                description="Opens for 15 mins, 30 mins after exam starts."
+                description={`Time: ${formatTime(timeSlots.attendanceB.start)} - ${formatTime(timeSlots.attendanceB.end)}`}
                 slotKey="attendanceB"
                 maxSizeMB={2}
                 isDisabled={isSlotDisabled('attendanceB')}
