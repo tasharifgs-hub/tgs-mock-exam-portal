@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useEffect, useState, useMemo, useCallback } from 'react';
+import React, { useEffect, useState, useMemo, useCallback, useRef } from 'react';
 import { useAuth } from '@/hooks/useAuth';
 import { Exam } from '@/lib/types';
 import { storage } from '@/lib/firebase';
@@ -13,95 +13,274 @@ import Countdown from './Countdown';
 import { Input } from '../ui/input';
 import { Label } from '../ui/label';
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle, AlertDialogTrigger } from '../ui/alert-dialog';
-import { CheckCircle, Clock, FileDown, Loader2, Paperclip, Upload, UserRoundCheck, XCircle } from 'lucide-react';
+import { CheckCircle, Clock, FileDown, Loader2, Paperclip, Upload, UserRoundCheck, XCircle, Camera, ScanLine, FileCheck2 } from 'lucide-react';
 import { Progress } from '../ui/progress';
+import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, DialogTrigger } from '../ui/dialog';
+import QrScanner from 'react-qr-scanner';
+import { Alert, AlertTitle, AlertDescription } from '../ui/alert';
 
 type ExamStatus = 'Pending' | 'AttendanceOpen' | 'ExamOngoing' | 'Finished';
 type UploadSlot = 'omr' | 'answer' | 'attendanceA' | 'attendanceB';
+type UploadStep = 'confirm' | 'scan' | 'upload' | 'success';
 
-interface UploadFile {
-  file: File;
-  progress: number;
-  error?: string;
-  url?: string;
-}
 
-interface UploadSlotState {
+interface UploadState {
+  step: UploadStep;
+  barcodeData: string | null;
   file: File | null;
+  isScanning: boolean;
+  hasCameraPermission: boolean;
   isUploading: boolean;
   progress: number;
-  uploadFinished: boolean;
   error?: string;
 }
 
-const FileUploadCard = ({
+const UploadWorkflowCard = ({
   title,
   description,
   slotKey,
   maxSizeMB,
   isDisabled,
-  onFileSelect,
-  onSubmit,
-  uploadState,
+  exam,
 }: {
   title: string;
   description: string;
   slotKey: UploadSlot;
   maxSizeMB: number;
   isDisabled: boolean;
-  onFileSelect: (slot: UploadSlot, file: File | null) => void;
-  onSubmit: (slot: UploadSlot) => void;
-  uploadState: UploadSlotState;
+  exam: Exam;
 }) => {
+  const { studentData } = useAuth();
+  const { toast } = useToast();
+  const [isOpen, setIsOpen] = useState(false);
+  const [uploadState, setUploadState] = useState<UploadState>({
+    step: 'confirm',
+    barcodeData: null,
+    file: null,
+    isScanning: false,
+    hasCameraPermission: false,
+    isUploading: false,
+    progress: 0,
+  });
+  const videoRef = useRef<HTMLVideoElement>(null);
+
+  const resetWorkflow = () => {
+    setUploadState({
+        step: 'confirm',
+        barcodeData: null,
+        file: null,
+        isScanning: false,
+        hasCameraPermission: false,
+        isUploading: false,
+        progress: 0,
+    });
+    setIsOpen(false);
+  }
+
+  const handleNextStep = () => {
+    if (uploadState.step === 'confirm') setUploadState(prev => ({ ...prev, step: 'scan' }));
+  }
+
+  const handleStartScan = async () => {
+    setUploadState(prev => ({...prev, isScanning: true, error: undefined}));
+    try {
+        const stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'environment' } });
+        setUploadState(prev => ({...prev, hasCameraPermission: true}));
+        if (videoRef.current) {
+          videoRef.current.srcObject = stream;
+        }
+    } catch (error) {
+        console.error('Error accessing camera:', error);
+        setUploadState(prev => ({
+          ...prev, 
+          hasCameraPermission: false, 
+          isScanning: false,
+          error: 'Camera permission denied. Please enable camera access in your browser settings.'
+        }));
+    }
+  };
+
+  const handleScan = (data: any) => {
+    if (data) {
+        setUploadState(prev => ({ ...prev, barcodeData: data.text, isScanning: false }));
+        toast({ title: "Barcode Scanned!", description: `Data: ${data.text}`});
+        // Stop camera
+        if (videoRef.current && videoRef.current.srcObject) {
+            const stream = videoRef.current.srcObject as MediaStream;
+            stream.getTracks().forEach(track => track.stop());
+        }
+    }
+  }
+
+  const handleScanError = (err: any) => {
+    console.error(err);
+    setUploadState(prev => ({ ...prev, error: 'There was an error with the scanner.' }));
+  }
 
   const handleFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0] || null;
     if (file && file.size > maxSizeMB * 1024 * 1024) {
-        alert(`File size must be less than ${maxSizeMB}MB.`);
-        e.target.value = ''; // Reset file input
-        onFileSelect(slotKey, null);
+        toast({ variant: 'destructive', title: `File too large`, description:`File size must be less than ${maxSizeMB}MB.`});
+        e.target.value = '';
+        setUploadState(prev => ({...prev, file: null}));
     } else {
-        onFileSelect(slotKey, file);
+        setUploadState(prev => ({...prev, file}));
     }
   };
 
+  const handleUploadSheet = async () => {
+    if (!uploadState.file || !studentData || !uploadState.barcodeData) {
+        toast({ variant: "destructive", title: "Upload Error", description: "Missing file, barcode data, or student details." });
+        return;
+    }
+
+    setUploadState(prev => ({...prev, isUploading: true, progress: 0, error: undefined, step: 'upload' }));
+    
+    const filePath = `submissions/${exam.id}/${studentData.tgsRegistrationId}/${slotKey}-${uploadState.barcodeData}-${uploadState.file.name}`;
+    const fileRef = ref(storage, filePath);
+
+    try {
+        await uploadBytes(fileRef, uploadState.file);
+        setUploadState(prev => ({ ...prev, isUploading: false, progress: 100, step: 'success' }));
+        toast({ title: "Upload Successful!", description: `${uploadState.file?.name} submitted.` });
+    } catch(error) {
+        console.error("File upload error:", error);
+        const errorMessage = "There was an error submitting your file. Please try again.";
+        setUploadState(prev => ({...prev, isUploading: false, error: errorMessage, step: 'scan' })); // Go back to scan step on error
+        toast({ variant: "destructive", title: "Upload Failed", description: errorMessage });
+    }
+  };
+  
+  const isFinalStep = uploadState.step === 'success';
+
   return (
-    <Card className={isDisabled && !uploadState.uploadFinished ? 'bg-muted/50' : ''}>
-      <CardHeader>
-        <CardTitle className="text-lg">{title}</CardTitle>
-        <CardDescription>{description}</CardDescription>
-      </CardHeader>
-      <CardContent className="space-y-4">
-        {uploadState.uploadFinished ? (
-           <div className="flex items-center text-green-600 font-semibold"><CheckCircle className="mr-2 h-5 w-5"/> Uploaded Successfully</div>
-        ) : (
-          <>
-            <div className="grid w-full max-w-sm items-center gap-1.5">
-              <Label htmlFor={`${slotKey}-sheet`}>File (Max {maxSizeMB}MB)</Label>
-              <Input 
-                id={`${slotKey}-sheet`} 
-                type="file" 
-                accept="application/pdf,image/*" 
-                onChange={handleFileChange}
-                disabled={isDisabled || uploadState.isUploading}
-              />
-              {uploadState.file && <p className="text-xs flex items-center text-muted-foreground"><Paperclip className="h-3 w-3 mr-1"/>{uploadState.file.name}</p>}
+    <Dialog open={isOpen} onOpenChange={setIsOpen}>
+      <Card className={(isDisabled && !isFinalStep) ? 'bg-muted/50' : ''}>
+        <CardHeader>
+          <div className="flex justify-between items-start">
+            <div>
+              <CardTitle className="text-lg">{title}</CardTitle>
+              <CardDescription>{description}</CardDescription>
             </div>
-            {uploadState.isUploading && <Progress value={uploadState.progress} className="w-full" />}
-            {uploadState.error && <p className="text-xs text-destructive">{uploadState.error}</p>}
-          </>
+             { isFinalStep ? <CheckCircle className="h-5 w-5 text-green-600"/> : <div className={`h-2 w-2 rounded-full ${isDisabled ? 'bg-gray-400' : 'bg-green-500 animate-pulse'}`}/>}
+          </div>
+        </CardHeader>
+        <CardContent>
+            {isFinalStep && (
+                <div className="flex flex-col items-center justify-center text-center space-y-2 h-full">
+                    <FileCheck2 className="h-12 w-12 text-green-600" />
+                    <p className="font-semibold">Upload Complete</p>
+                    <p className="text-xs text-muted-foreground">{uploadState.file?.name}</p>
+                </div>
+            )}
+        </CardContent>
+        <CardFooter>
+          { !isFinalStep && (
+            <DialogTrigger asChild>
+              <Button disabled={isDisabled} className="w-full">
+                <Upload className="mr-2 h-4 w-4" /> Upload Sheet
+              </Button>
+            </DialogTrigger>
+          )}
+           { isFinalStep && (
+            <Button disabled className="w-full">
+              <CheckCircle className="mr-2 h-4 w-4" /> Uploaded
+            </Button>
+          )}
+        </CardFooter>
+      </Card>
+      <DialogContent className="sm:max-w-[480px]">
+        <DialogHeader>
+          <DialogTitle>Upload: {title}</DialogTitle>
+          <DialogDescription>
+            Follow the steps to securely submit your sheet.
+          </DialogDescription>
+        </DialogHeader>
+
+        {uploadState.step === 'confirm' && (
+          <div className="space-y-4">
+            <h3 className="font-semibold">Step 1: Confirm Your Details</h3>
+            <div className="text-sm rounded-md border p-4 space-y-2 bg-muted/50">
+              <div className="font-semibold">{studentData?.name}</div>
+              <div className="text-muted-foreground">Reg ID: {studentData?.tgsRegistrationId}</div>
+              <div className="text-muted-foreground">Roll No: {studentData?.rollCode}-{studentData?.rollNumber}</div>
+            </div>
+            <p className="text-xs text-muted-foreground">Ensure these details match your physical sheet before proceeding.</p>
+             <Button onClick={handleNextStep} className="w-full">Confirm & Proceed to Scan</Button>
+          </div>
         )}
-      </CardContent>
-      <CardFooter>
-        <Button 
-          onClick={() => onSubmit(slotKey)} 
-          disabled={isDisabled || !uploadState.file || uploadState.isUploading || uploadState.uploadFinished} 
-          className="w-full"
-        >
-          {uploadState.isUploading ? <><Loader2 className="mr-2 h-4 w-4 animate-spin"/> Uploading...</> : <><Upload className="mr-2 h-4 w-4"/>Submit {title}</>}
-        </Button>
-      </CardFooter>
-    </Card>
+
+        {uploadState.step === 'scan' && (
+           <div className="space-y-4">
+              <h3 className="font-semibold">Step 2: Scan Barcode & Upload File</h3>
+              {uploadState.error && (
+                <Alert variant="destructive">
+                  <AlertTitle>Error</AlertTitle>
+                  <AlertDescription>{uploadState.error}</AlertDescription>
+                </Alert>
+              )}
+              {/* Scanner Section */}
+              <div className="p-4 border rounded-md space-y-4 text-center bg-muted/30">
+                  <div className="flex items-center gap-2 font-medium"><ScanLine /> Barcode Scan</div>
+                   {!uploadState.isScanning && !uploadState.barcodeData && (
+                     <Button onClick={handleStartScan} variant="outline" className="w-full"><Camera className="mr-2 h-4 w-4"/>Start Scanner</Button>
+                   )}
+                   {uploadState.isScanning && (
+                      <div className="relative w-full aspect-video rounded-md overflow-hidden border">
+                         <QrScanner
+                           onScan={handleScan}
+                           onError={handleScanError}
+                           constraints={{ video: { facingMode: 'environment' }}}
+                           className="absolute inset-0 w-full h-full"
+                         />
+                         <div className="absolute inset-0 border-4 border-primary/50 pointer-events-none"/>
+                      </div>
+                   )}
+                    {uploadState.barcodeData && (
+                        <div className="flex items-center justify-center text-green-600 font-semibold gap-2 p-2 bg-green-500/10 rounded-md">
+                            <CheckCircle className="h-5 w-5"/> Barcode Scanned: {uploadState.barcodeData}
+                        </div>
+                    )}
+              </div>
+              
+              {/* Upload Section */}
+              <div className="p-4 border rounded-md space-y-4 bg-muted/30">
+                 <div className="flex items-center gap-2 font-medium"><Paperclip /> File Upload</div>
+                 <Input 
+                    id={`${slotKey}-sheet`} 
+                    type="file" 
+                    accept="application/pdf,image/*" 
+                    onChange={handleFileChange}
+                    disabled={!uploadState.barcodeData}
+                  />
+                  {uploadState.file && <p className="text-xs text-muted-foreground">{uploadState.file.name}</p>}
+              </div>
+
+               <Button onClick={handleUploadSheet} disabled={!uploadState.file || !uploadState.barcodeData} className="w-full">
+                  <Upload className="mr-2 h-4 w-4"/> Submit Sheet
+               </Button>
+           </div>
+        )}
+
+        {uploadState.step === 'upload' && (
+            <div className="flex flex-col items-center justify-center text-center space-y-4 h-48">
+                <Loader2 className="h-10 w-10 animate-spin text-primary" />
+                <p className="font-semibold">Uploading your file...</p>
+                <Progress value={uploadState.progress} className="w-full" />
+                <p className="text-sm text-muted-foreground">Please do not close this window.</p>
+            </div>
+        )}
+
+        {uploadState.step === 'success' && (
+            <div className="flex flex-col items-center justify-center text-center space-y-4 h-48">
+                <CheckCircle className="h-12 w-12 text-green-600" />
+                <p className="text-xl font-semibold">Upload Complete!</p>
+                <p className="text-muted-foreground">Your file has been submitted successfully.</p>
+                <Button onClick={resetWorkflow} className="w-full">Close</Button>
+            </div>
+        )}
+      </DialogContent>
+    </Dialog>
   );
 };
 
@@ -113,13 +292,6 @@ export function ExamRoom({ exam }: { exam: Exam }) {
   const [questionPaperUrl, setQuestionPaperUrl] = useState<string>('#');
   const [isDownloading, setIsDownloading] = useState(false);
   const { toast } = useToast();
-
-  const [uploadSlots, setUploadSlots] = useState<Record<UploadSlot, UploadSlotState>>({
-    omr: { file: null, isUploading: false, progress: 0, uploadFinished: false },
-    answer: { file: null, isUploading: false, progress: 0, uploadFinished: false },
-    attendanceA: { file: null, isUploading: false, progress: 0, uploadFinished: false },
-    attendanceB: { file: null, isUploading: false, progress: 0, uploadFinished: false },
-  });
 
   const examStartTime = useMemo(() => new Date(exam.date), [exam.date]);
   const examEndTime = useMemo(() => new Date(examStartTime.getTime() + exam.durationMinutes * 60000), [examStartTime, exam.durationMinutes]);
@@ -199,37 +371,6 @@ export function ExamRoom({ exam }: { exam: Exam }) {
       });
     } finally {
       setIsDownloading(false);
-    }
-  };
-
-  const handleFileSelect = (slot: UploadSlot, file: File | null) => {
-    setUploadSlots(prev => ({...prev, [slot]: {...prev[slot], file }}));
-  }
-
-  const handleUploadSheet = async (slot: UploadSlot) => {
-    const currentState = uploadSlots[slot];
-    if (!currentState.file || !studentData) {
-        toast({ variant: "destructive", title: "Upload Error", description: "No file selected or user not identified." });
-        return;
-    }
-
-    setUploadSlots(prev => ({...prev, [slot]: {...prev[slot], isUploading: true, progress: 0, error: undefined }}));
-    
-    const filePath = `submissions/${exam.id}/${studentData.tgsRegistrationId}/${slot}-${currentState.file.name}`;
-    const fileRef = ref(storage, filePath);
-
-    try {
-        await uploadBytes(fileRef, currentState.file);
-        setUploadSlots(prev => ({
-            ...prev,
-            [slot]: { ...prev[slot], isUploading: false, progress: 100, uploadFinished: true }
-        }));
-        toast({ title: "Upload Successful!", description: `${currentState.file.name} submitted.` });
-    } catch(error) {
-        console.error("File upload error:", error);
-        const errorMessage = "There was an error submitting your file. Please try again.";
-        setUploadSlots(prev => ({...prev, [slot]: {...prev[slot], isUploading: false, error: errorMessage }}));
-        toast({ variant: "destructive", title: "Upload Failed", description: errorMessage });
     }
   };
 
@@ -335,47 +476,39 @@ export function ExamRoom({ exam }: { exam: Exam }) {
       </div>
 
        <Card>
-        <CardHeader><CardTitle>2. Upload Sheets</CardTitle><CardDescription>Upload your documents in their respective time windows.</CardDescription></CardHeader>
+        <CardHeader><CardTitle>2. Upload Sheets</CardTitle><CardDescription>Upload your documents in their respective time windows. Each submission requires a barcode scan.</CardDescription></CardHeader>
         <CardContent className="grid md:grid-cols-2 lg:grid-cols-4 gap-6">
-            <FileUploadCard 
+            <UploadWorkflowCard
                 title="OMR Sheet"
                 description={`Closes after 50% of exam time. (${(exam.durationMinutes / 2)} mins)`}
                 slotKey="omr"
                 maxSizeMB={2}
                 isDisabled={isSlotDisabled('omr')}
-                onFileSelect={handleFileSelect}
-                onSubmit={handleUploadSheet}
-                uploadState={uploadSlots.omr}
+                exam={exam}
             />
-            <FileUploadCard 
+            <UploadWorkflowCard
                 title="Answer Sheet"
                 description="Remains open for the full exam duration."
                 slotKey="answer"
                 maxSizeMB={15}
                 isDisabled={isSlotDisabled('answer')}
-                onFileSelect={handleFileSelect}
-                onSubmit={handleUploadSheet}
-                uploadState={uploadSlots.answer}
+                exam={exam}
             />
-            <FileUploadCard 
+            <UploadWorkflowCard
                 title="Attendance Sheet 'A'"
                 description="Opens for 15 mins, 30 mins after exam starts."
                 slotKey="attendanceA"
                 maxSizeMB={2}
                 isDisabled={isSlotDisabled('attendanceA')}
-                onFileSelect={handleFileSelect}
-                onSubmit={handleUploadSheet}
-                uploadState={uploadSlots.attendanceA}
+                exam={exam}
             />
-            <FileUploadCard 
+            <UploadWorkflowCard
                 title="Attendance Sheet 'B'"
                 description="Opens for 15 mins, 30 mins after exam starts."
                 slotKey="attendanceB"
                 maxSizeMB={2}
                 isDisabled={isSlotDisabled('attendanceB')}
-                onFileSelect={handleFileSelect}
-                onSubmit={handleUploadSheet}
-                uploadState={uploadSlots.attendanceB}
+                exam={exam}
             />
         </CardContent>
        </Card>
