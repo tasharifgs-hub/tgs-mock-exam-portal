@@ -1,4 +1,5 @@
 
+
 'use client';
 
 import React, { useEffect, useState, useMemo, useCallback, useRef } from 'react';
@@ -201,7 +202,7 @@ const UploadWorkflowCard = ({
       <DialogContent
         className="sm:max-w-[480px]"
         onInteractOutside={(e) => {
-          if (uploadState.isUploading) {
+          if (uploadState.isUploading || uploadState.isScanning) {
             e.preventDefault();
           }
         }}
@@ -506,7 +507,7 @@ export function ExamRoom({ exam }: { exam: Exam }) {
                     <AlertDialog>
                       <AlertDialogTrigger asChild>
                         <Button disabled={(status !== 'ExamOngoing' && !isTrial && !isTestExam) || isTrial} className="w-full">
-                            <Clock className="mr-2 h-4 w-4"/> Mark Attendance
+                            <UserRoundCheck className="mr-2 h-4 w-4"/> Mark Attendance
                         </Button>
                       </AlertDialogTrigger>
                       <AlertDialogContent>
@@ -537,7 +538,9 @@ export function ExamRoom({ exam }: { exam: Exam }) {
               </div>
                <div className="space-y-2">
                 <div className="flex items-center gap-2 font-semibold"><FileDown /> Question Paper</div>
-                <p className="text-sm text-muted-foreground">Paper will unlock only when the exam begins.</p>
+                { (status !== 'ExamOngoing' && !isTrial && !isTestExam) &&
+                    <p className="text-sm text-muted-foreground">Paper will unlock only when the exam begins.</p>
+                }
                  <Button 
                     onClick={handleDownloadPaper}
                     disabled={(status !== 'ExamOngoing' && !isTrial && !isTestExam) || isDownloading} 
@@ -572,7 +575,7 @@ export function ExamRoom({ exam }: { exam: Exam }) {
         <CardContent className="grid md:grid-cols-2 lg:grid-cols-4 gap-6">
             <UploadWorkflowCard
                 title="OMR Sheet"
-                description={isTrial || isTestExam ? 'Time: Always Open' : `Time: ${formatTime(timeSlots.omr.start)} - ${formatTime(timeSlots.omr.end)}`}
+                description={isTrial || isTestExam ? 'Time: Always Open' : `Time: ${formatTime(timeSlots.omR.start)} - ${formatTime(timeSlots.omr.end)}`}
                 slotKey="omr"
                 maxSizeMB={2}
                 isDisabled={isSlotDisabled('omr')}
@@ -611,3 +614,4 @@ export function ExamRoom({ exam }: { exam: Exam }) {
     </div>
   );
 }
+
