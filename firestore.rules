@@ -7,20 +7,27 @@ service cloud.firestore {
     // Helper Functions
     // =====================================================================
 
-    // Checks if the requesting user is the owner of the document.
-    function isOwner(userId) {
-      return request.auth != null && request.auth.uid == userId;
+    // Checks if the requesting user is authenticated.
+    function isAuthenticated() {
+      return request.auth != null;
     }
 
-    // Checks if the requesting user has an 'admin' custom claim.
-    // Note: You must set this custom claim on an admin user's account
-    // using the Firebase Admin SDK for this to work.
-    function isAdmin() {
-      return request.auth != null && request.auth.token.admin == true;
+    // Checks if the requesting user is the owner of the document.
+    // Assumes the document ID is the user's UID.
+    function isOwner(userId) {
+      return request.auth.uid == userId;
     }
+
+    // Checks if the user is an administrator.
+    // To make a user an admin, add their UID as a document in the 'admins' collection.
+    // e.g., /admins/the_user_uid
+    function isAdmin() {
+      return exists(/databases/$(database)/documents/admins/$(request.auth.uid));
+    }
+
 
     // =====================================================================
-    // Collection Rules
+    // Collections Rules
     // =====================================================================
 
     // --- Preregistered Students ---
@@ -35,40 +42,40 @@ service cloud.firestore {
     // --- Students ---
     // Stores data for verified students. Document ID is the user's Firebase Auth UID.
     match /students/{userId} {
-      // A student can read or update their OWN data (e.g., for subject selection, marking attendance).
+      // A student can read or update their OWN data (e.g., for subject selection).
       // Admins can also read/update any student's data.
       allow read, update: if isOwner(userId) || isAdmin();
-      
       // A student can create their own document upon successful verification.
       allow create: if isOwner(userId);
-      
       // Disallow listing all students and deleting records for data privacy and safety.
       allow list, delete: if false;
     }
 
     // --- Submissions ---
-    // This collection is no longer used for uploads, as they are handled by Storage.
-    // You might use this to store METADATA about uploads if needed in the future.
-    // For now, we will keep it secure and locked down.
+    // Stores attendance and answer sheet uploads for each exam.
+    // Path: /submissions/{examId}/student_uploads/{userId}
     match /submissions/{examId}/student_uploads/{userId} {
-       allow read, write: if false;
+      // A student can only create their OWN submission document for an exam.
+      allow create: if isOwner(userId);
+      // A student can read their own submission. Admins can view any submission.
+      allow read: if isOwner(userId) || isAdmin();
+      // Disallow listing all submissions for an exam and deleting/updating them.
+      allow list, update, delete: if false;
     }
 
     // --- AI Notification Preferences ---
-    // This path appears to be for a feature not yet implemented.
-    // We will keep it secure.
+    // Stores user preferences for AI-scheduled notifications.
     match /notification_preferences/{userId} {
       // A user can only read and write their own notification settings.
       allow read, write: if isOwner(userId);
-      // Disallow others from seeing or changing preferences.
-      allow list, delete: if false; 
+      allow list, delete: if false; // Disallow others from seeing or changing preferences.
     }
 
-    // --- Default Deny ---
-    // This is a critical security rule. It ensures that any path not
-    // explicitly matched above is completely inaccessible.
-    match /{document=**} {
-      allow read, write: if false;
+    // --- Admins ---
+    // A simple collection to manage admin roles. Document ID is the admin's UID.
+    match /admins/{userId} {
+      // Only existing admins can see who is an admin or grant admin rights.
+      allow read, write: if isAdmin();
     }
   }
 }
