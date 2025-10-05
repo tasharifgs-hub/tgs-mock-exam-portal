@@ -1,5 +1,4 @@
 
-
 'use client';
 
 import React, { useEffect, useState, useMemo, useCallback } from 'react';
@@ -502,7 +501,7 @@ export function ExamRoom({ exam }: { exam: Exam }) {
                 ) : (
                     <AlertDialog>
                       <AlertDialogTrigger asChild>
-                        <Button disabled={(status !== 'ExamOngoing' && !isTrial && !isTestExam) || attendanceMarked} className="w-full">
+                        <Button disabled={(status !== 'ExamOngoing' && !isTestExam) || attendanceMarked || isTrial} className="w-full">
                             <UserRoundCheck className="mr-2 h-4 w-4"/> Mark Attendance
                         </Button>
                       </AlertDialogTrigger>
