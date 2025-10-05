@@ -2,7 +2,7 @@
 
 'use client';
 
-import React, { useEffect, useState, useMemo, useCallback, useRef } from 'react';
+import React, { useEffect, useState, useMemo, useCallback } from 'react';
 import { useAuth } from '@/hooks/useAuth';
 import { Exam } from '@/lib/types';
 import { storage } from '@/lib/firebase';
@@ -31,10 +31,10 @@ interface UploadState {
   barcodeData: string | null;
   file: File | null;
   isScanning: boolean;
-  hasCameraPermission: boolean;
   isUploading: boolean;
   progress: number;
   error?: string;
+  stream?: MediaStream; // To hold the stream and stop it later
 }
 
 const UploadWorkflowCard = ({
@@ -62,21 +62,22 @@ const UploadWorkflowCard = ({
     barcodeData: null,
     file: null,
     isScanning: false,
-    hasCameraPermission: false,
     isUploading: false,
     progress: 0,
   });
-  const videoRef = useRef<HTMLVideoElement>(null);
 
   const resetWorkflow = () => {
+    if (uploadState.stream) {
+        uploadState.stream.getTracks().forEach(track => track.stop());
+    }
     setUploadState({
         step: 'confirm',
         barcodeData: null,
         file: null,
         isScanning: false,
-        hasCameraPermission: false,
         isUploading: false,
         progress: 0,
+        stream: undefined,
     });
     setIsOpen(false);
   }
@@ -85,40 +86,28 @@ const UploadWorkflowCard = ({
     if (uploadState.step === 'confirm') setUploadState(prev => ({ ...prev, step: 'scan' }));
   }
 
-  const handleStartScan = async () => {
+  const handleStartScan = () => {
     setUploadState(prev => ({...prev, isScanning: true, error: undefined}));
-    try {
-        const stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'environment' } });
-        setUploadState(prev => ({...prev, hasCameraPermission: true}));
-        if (videoRef.current) {
-          videoRef.current.srcObject = stream;
-        }
-    } catch (error) {
-        console.error('Error accessing camera:', error);
-        setUploadState(prev => ({
-          ...prev, 
-          hasCameraPermission: false, 
-          isScanning: false,
-          error: 'Camera permission denied. Please enable camera access in your browser settings.'
-        }));
-    }
   };
 
   const handleScan = (data: any) => {
     if (data) {
+        const stream = (window as any).scannerStream;
+        if(stream) {
+          stream.getTracks().forEach((track: MediaStreamTrack) => track.stop());
+        }
         setUploadState(prev => ({ ...prev, barcodeData: data.text, isScanning: false }));
         toast({ title: "Barcode Scanned!", description: `Data: ${data.text}`});
-        // Stop camera
-        if (videoRef.current && videoRef.current.srcObject) {
-            const stream = videoRef.current.srcObject as MediaStream;
-            stream.getTracks().forEach(track => track.stop());
-        }
     }
   }
 
   const handleScanError = (err: any) => {
     console.error(err);
-    setUploadState(prev => ({ ...prev, error: 'There was an error with the scanner.' }));
+    if(err.name === 'NotAllowedError'){
+       setUploadState(prev => ({ ...prev, isScanning: false, error: 'Camera permission denied. Please enable camera access in your browser settings.' }));
+    } else {
+       setUploadState(prev => ({ ...prev, isScanning: false, error: 'There was an error with the scanner.' }));
+    }
   }
 
   const handleFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -164,7 +153,13 @@ const UploadWorkflowCard = ({
   const isFinalStep = uploadState.step === 'success';
 
   return (
-    <Dialog open={isOpen} onOpenChange={setIsOpen}>
+    <Dialog open={isOpen} onOpenChange={(open) => {
+        if (!open) {
+          resetWorkflow();
+        } else {
+          setIsOpen(true);
+        }
+    }}>
       <Card className={(isDisabled && !isFinalStep) ? 'bg-muted/50' : ''}>
         <CardHeader>
           <div className="flex justify-between items-start">
@@ -249,10 +244,11 @@ const UploadWorkflowCard = ({
                    )}
                    {uploadState.isScanning && (
                       <div className="relative w-full aspect-video rounded-md overflow-hidden border">
-                         <QrScanner
+                          <QrScanner
                            onScan={handleScan}
                            onError={handleScanError}
-                           constraints={{ video: { facingMode: 'environment' }}}
+                           constraints={{ video: { facingMode: 'environment' } }}
+                           onLoad={(_a: any, b: any) => (window as any).scannerStream = b}
                            className="absolute inset-0 w-full h-full"
                          />
                          <div className="absolute inset-0 border-4 border-primary/50 pointer-events-none"/>
@@ -506,7 +502,7 @@ export function ExamRoom({ exam }: { exam: Exam }) {
                 ) : (
                     <AlertDialog>
                       <AlertDialogTrigger asChild>
-                        <Button disabled={(status !== 'ExamOngoing' && !isTrial && !isTestExam) || isTrial} className="w-full">
+                        <Button disabled={(status !== 'ExamOngoing' && !isTrial && !isTestExam) || attendanceMarked} className="w-full">
                             <UserRoundCheck className="mr-2 h-4 w-4"/> Mark Attendance
                         </Button>
                       </AlertDialogTrigger>
@@ -563,7 +559,7 @@ export function ExamRoom({ exam }: { exam: Exam }) {
               <CardTitle className="flex items-center gap-2"><XCircle className="text-destructive"/> Important Alert</CardTitle>
               <CardDescription className="text-destructive">
                 {status === 'Finished' && "This exam has finished. Submissions are no longer accepted."}
-                {status === 'ExamOngoing' && !attendanceMarked && "You must mark your attendance. Your submission may not be considered valid otherwise."}
+                {status === 'ExamOngoing' && !attendanceMarked && !isTrial && !isTestExam && "You must mark your attendance. Your submission may not be considered valid otherwise."}
               </CardDescription>
             </CardHeader>
           </Card>
@@ -575,7 +571,7 @@ export function ExamRoom({ exam }: { exam: Exam }) {
         <CardContent className="grid md:grid-cols-2 lg:grid-cols-4 gap-6">
             <UploadWorkflowCard
                 title="OMR Sheet"
-                description={isTrial || isTestExam ? 'Time: Always Open' : `Time: ${formatTime(timeSlots.omR.start)} - ${formatTime(timeSlots.omr.end)}`}
+                description={isTrial || isTestExam ? 'Time: Always Open' : `Time: ${formatTime(timeSlots.omr.start)} - ${formatTime(timeSlots.omr.end)}`}
                 slotKey="omr"
                 maxSizeMB={2}
                 isDisabled={isSlotDisabled('omr')}
@@ -614,4 +610,3 @@ export function ExamRoom({ exam }: { exam: Exam }) {
     </div>
   );
 }
-
