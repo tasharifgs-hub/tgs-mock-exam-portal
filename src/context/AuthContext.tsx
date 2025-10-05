@@ -133,11 +133,10 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
   const setSubjects = async (newSubjects: string[]) => {
     if (!studentData) return;
     
-    const updatedStudentData = { ...studentData, subjects: newSubjects };
     const studentDocRef = doc(db, 'students', studentData.uid);
     
-    await setDoc(studentDocRef, updatedStudentData, { merge: true });
-    setStudentData(updatedStudentData); // Update state immediately
+    await updateDoc(studentDocRef, { subjects: newSubjects });
+    setStudentData(prev => prev ? { ...prev, subjects: newSubjects } : null);
   };
 
   const completeTrial = useCallback(async () => {
