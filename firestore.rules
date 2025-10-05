@@ -7,76 +7,68 @@ service cloud.firestore {
     // Helper Functions
     // =====================================================================
 
-    // Checks if the user is an administrator.
-    // To make a user an admin, set the 'role' field in their user document to 'admin'.
-    // e.g. /users/{uid} -> { role: 'admin' }
-    function isAdmin() {
-      return get(/databases/$(database)/documents/users/$(request.auth.uid)).data.role == 'admin';
-    }
-
-    // Checks if the user is authenticated.
-    function isAuthenticated() {
-      return request.auth != null;
-    }
-
-    // Checks if the user is the owner of the document.
+    // Checks if the requesting user is the owner of the document.
     function isOwner(userId) {
-      return request.auth.uid == userId;
+      return request.auth != null && request.auth.uid == userId;
+    }
+
+    // Checks if the requesting user has an 'admin' custom claim.
+    // Note: You must set this custom claim on an admin user's account
+    // using the Firebase Admin SDK for this to work.
+    function isAdmin() {
+      return request.auth != null && request.auth.token.admin == true;
     }
 
     // =====================================================================
     // Collection Rules
     // =====================================================================
 
-    // --- Users Collection ---
-    // Stores basic information for every authenticated user.
-    // The document ID is the user's Firebase Authentication UID.
-    match /users/{userId} {
-      // A user can create their own document.
+    // --- Preregistered Students ---
+    // Used for initial student verification. Document ID is the TGS Registration ID.
+    match /preregistered_students/{regId} {
+      // Allow a specific document to be read by anyone for verification.
+      allow get: if true;
+      // Disallow listing, writing, or deleting to protect student data.
+      allow list, write, delete: if false;
+    }
+
+    // --- Students ---
+    // Stores data for verified students. Document ID is the user's Firebase Auth UID.
+    match /students/{userId} {
+      // A student can read or update their OWN data (e.g., for subject selection, marking attendance).
+      // Admins can also read/update any student's data.
+      allow read, update: if isOwner(userId) || isAdmin();
+      
+      // A student can create their own document upon successful verification.
       allow create: if isOwner(userId);
       
-      // A user can read or update their own data (e.g., subject selection, role).
-      // Admins can manage any user.
-      allow read, update: if isOwner(userId) || isAdmin();
-    }
-
-    // --- Preregistered Students Collection ---
-    // Used for the initial student verification check.
-    // The document ID should be the TGS REGISTRATION ID.
-    match /preregistered_students/{regId} {
-      // Any authenticated user can read a specific student document to verify their details.
-      allow get: if isAuthenticated();
-
-      // Disallow listing all documents to protect data privacy.
-      allow list: if false;
-
-      // Only admins can create, update, or delete the pre-registered list.
-      allow write: if isAdmin();
-    }
-    
-    // --- Submissions Collection ---
-    // Stores attendance and file uploads for each exam.
-    // The path is structured for clarity: /submissions/{examId}/student_uploads/{userId}
-    match /submissions/{examId}/student_uploads/{userId} {
-      // A user can create their own submission record (attendance, file uploads).
-      // We also check that the submission contains the correct userId.
-      allow create: if isOwner(userId) && request.resource.data.userId == userId;
-      
-      // A user can read or update their own submission record. Admins can view any submission.
-      allow read, update: if isOwner(userId) || isAdmin();
-      
-      // Disallow listing all submissions for an exam and prevent deletion.
+      // Disallow listing all students and deleting records for data privacy and safety.
       allow list, delete: if false;
     }
 
-    // --- Exams Collection ---
-    // Stores the schedule and details for all exams.
-    match /exams/{examId} {
-      // Any authenticated student can read the list of exams and their details.
-      allow read: if isAuthenticated();
+    // --- Submissions ---
+    // This collection is no longer used for uploads, as they are handled by Storage.
+    // You might use this to store METADATA about uploads if needed in the future.
+    // For now, we will keep it secure and locked down.
+    match /submissions/{examId}/student_uploads/{userId} {
+       allow read, write: if false;
+    }
 
-      // Only admins can create, update, or delete exam schedules.
-      allow write: if isAdmin();
+    // --- AI Notification Preferences ---
+    // This path appears to be for a feature not yet implemented.
+    // We will keep it secure.
+    match /notification_preferences/{userId} {
+      // A user can only read and write their own notification settings.
+      allow read, write: if isOwner(userId);
+      // Disallow others from seeing or changing preferences.
+      allow list, delete: if false; 
+    }
+
+    // --- Default Deny ---
+    // This is a critical security rule. It ensures that any path not
+    // explicitly matched above is completely inaccessible.
+    match /{document=**} {
+      allow read, write: if false;
     }
   }
 }
