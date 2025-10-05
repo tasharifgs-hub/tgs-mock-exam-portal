@@ -5,7 +5,7 @@ import React, { useEffect, useState, useMemo, useCallback } from 'react';
 import { useAuth } from '@/hooks/useAuth';
 import { Exam } from '@/lib/types';
 import { storage } from '@/lib/firebase';
-import { ref, uploadBytes, getDownloadURL } from 'firebase/storage';
+import { ref, uploadBytesResumable, getDownloadURL } from 'firebase/storage';
 import { useToast } from '../ui/use-toast';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle, CardFooter } from '../ui/card';
 import { Button } from '../ui/button';
@@ -65,7 +65,7 @@ const UploadWorkflowCard = ({
     progress: 0,
   });
 
-  const resetWorkflow = () => {
+  const resetWorkflow = useCallback(() => {
     if (uploadState.stream) {
         uploadState.stream.getTracks().forEach(track => track.stop());
     }
@@ -79,7 +79,7 @@ const UploadWorkflowCard = ({
         stream: undefined,
     });
     setIsOpen(false);
-  }
+  }, [uploadState.stream]);
 
   const handleNextStep = () => {
     if (uploadState.step === 'confirm') setUploadState(prev => ({ ...prev, step: 'scan' }));
@@ -89,24 +89,19 @@ const UploadWorkflowCard = ({
     setUploadState(prev => ({...prev, isScanning: true, error: undefined}));
   };
 
-  const handleScan = (data: any) => {
+  const handleScan = (data: { text: string } | null) => {
     if (data) {
-        const stream = (window as any).scannerStream;
-        if(stream) {
-          stream.getTracks().forEach((track: MediaStreamTrack) => track.stop());
+        if (uploadState.stream) {
+          uploadState.stream.getTracks().forEach(track => track.stop());
         }
-        setUploadState(prev => ({ ...prev, barcodeData: data.text, isScanning: false }));
+        setUploadState(prev => ({ ...prev, barcodeData: data.text, isScanning: false, stream: undefined }));
         toast({ title: "Barcode Scanned!", description: `Data: ${data.text}`});
     }
   }
 
   const handleScanError = (err: any) => {
-    console.error(err);
-    if(err.name === 'NotAllowedError'){
-       setUploadState(prev => ({ ...prev, isScanning: false, error: 'Camera permission denied. Please enable camera access in your browser settings.' }));
-    } else {
-       setUploadState(prev => ({ ...prev, isScanning: false, error: 'There was an error with the scanner.' }));
-    }
+    console.error("Scan Error:", err);
+    setUploadState(prev => ({ ...prev, isScanning: false, error: 'Could not start scanner. Please ensure your browser has camera permissions.' }));
   }
 
   const handleFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -120,7 +115,7 @@ const UploadWorkflowCard = ({
     }
   };
 
-  const handleUploadSheet = async () => {
+ const handleUploadSheet = async () => {
     if (isTrial) {
         toast({ title: "Trial Mode", description: "File submission is disabled in trial mode." });
         setUploadState(prev => ({ ...prev, step: 'success' }));
@@ -134,19 +129,33 @@ const UploadWorkflowCard = ({
 
     setUploadState(prev => ({...prev, isUploading: true, progress: 0, error: undefined, step: 'upload' }));
     
-    const filePath = `submissions/${exam.id}/${studentData.tgsRegistrationId}/${slotKey}-${uploadState.barcodeData}-${uploadState.file.name}`;
+    const filePath = `submissions/${exam.id}/${studentData.uid}/${slotKey}-${uploadState.barcodeData}-${uploadState.file.name}`;
     const fileRef = ref(storage, filePath);
+    
+    console.log(`Starting upload for: ${studentData.email} to path: ${filePath}`);
 
-    try {
-        await uploadBytes(fileRef, uploadState.file);
-        setUploadState(prev => ({ ...prev, isUploading: false, progress: 100, step: 'success' }));
-        toast({ title: "Upload Successful!", description: `${uploadState.file?.name} submitted.` });
-    } catch(error) {
-        console.error("File upload error:", error);
-        const errorMessage = "There was an error submitting your file. Please try again.";
-        setUploadState(prev => ({...prev, isUploading: false, error: errorMessage, step: 'scan' })); // Go back to scan step on error
-        toast({ variant: "destructive", title: "Upload Failed", description: errorMessage });
-    }
+    const uploadTask = uploadBytesResumable(fileRef, uploadState.file);
+
+    uploadTask.on('state_changed',
+        (snapshot) => {
+            const progress = (snapshot.bytesTransferred / snapshot.totalBytes) * 100;
+            setUploadState(prev => ({...prev, progress: progress}));
+            console.log('Upload is ' + progress + '% done');
+        },
+        (error) => {
+            console.error("File upload error:", error);
+            const errorMessage = "Upload failed. You may not have permission or there was a network error. Please try again.";
+            setUploadState(prev => ({...prev, isUploading: false, error: errorMessage, step: 'scan' }));
+            toast({ variant: "destructive", title: "Upload Failed", description: errorMessage });
+        },
+        () => {
+            getDownloadURL(uploadTask.snapshot.ref).then((downloadURL) => {
+                console.log('File available at', downloadURL);
+                setUploadState(prev => ({ ...prev, isUploading: false, progress: 100, step: 'success' }));
+                toast({ title: "Upload Successful!", description: `${uploadState.file?.name} submitted.` });
+            });
+        }
+    );
   };
   
   const isFinalStep = uploadState.step === 'success';
@@ -241,14 +250,18 @@ const UploadWorkflowCard = ({
                    {!uploadState.isScanning && !uploadState.barcodeData && (
                      <Button onClick={handleStartScan} variant="outline" className="w-full"><Camera className="mr-2 h-4 w-4"/>Start Scanner</Button>
                    )}
-                   {uploadState.isScanning && (
+                    {uploadState.isScanning && (
                       <div className="relative w-full aspect-video rounded-md overflow-hidden border">
-                          <QrScanner
+                         <QrScanner
                            onScan={handleScan}
                            onError={handleScanError}
                            constraints={{ video: { facingMode: 'environment' } }}
-                           onLoad={(_a: any, b: any) => (window as any).scannerStream = b}
-                           className="absolute inset-0 w-full h-full"
+                           onLoad={(a: any, b: any) => {
+                             if(b){
+                               setUploadState(prev => ({...prev, stream: b}));
+                             }
+                           }}
+                           className="absolute inset-0 w-full h-full object-cover"
                          />
                          <div className="absolute inset-0 border-4 border-primary/50 pointer-events-none"/>
                       </div>
@@ -274,8 +287,8 @@ const UploadWorkflowCard = ({
               </div>
 
                <Button onClick={handleUploadSheet} disabled={!uploadState.file || !uploadState.barcodeData || uploadState.isUploading} className="w-full">
-                  {isTrial || exam.id === 'test-999' ? <Upload className="mr-2 h-4 w-4" /> : <Info className="mr-2 h-4 w-4" />}
-                  {isTrial ? "Practice Submission (No Upload)" : "Submit Sheet"}
+                  <Upload className="mr-2 h-4 w-4" />
+                  {uploadState.isUploading ? `Uploading (${Math.round(uploadState.progress)}%)...` : 'Submit Sheet'}
                </Button>
            </div>
         )}
@@ -381,12 +394,18 @@ export function ExamRoom({ exam }: { exam: Exam }) {
         toast({ title: 'Trial Mode', description: 'Attendance marking is for practice.'});
         return;
     }
+    if (!studentData) {
+        toast({ variant: 'destructive', title: 'Error', description: 'Student data not found.' });
+        return;
+    }
     try {
+        console.log(`Marking attendance for student: ${studentData.uid}, exam: ${exam.id}`);
         await markStudentAttendance(exam.id);
         toast({
         title: 'Attendance Marked!',
         description: `Your attendance for ${exam.name} has been recorded.`,
         });
+        console.log(`Attendance successfully marked for exam: ${exam.id}`);
     } catch (error) {
         toast({
             variant: 'destructive',
@@ -414,6 +433,7 @@ export function ExamRoom({ exam }: { exam: Exam }) {
 
     try {
         const paperRef = ref(storage, `question-papers/${exam.id}.pdf`);
+        console.log("Attempting to download paper from:", paperRef.fullPath);
         const url = await getDownloadURL(paperRef);
         
         // This opens the PDF in a new tab. Users can save from there.
@@ -429,6 +449,10 @@ export function ExamRoom({ exam }: { exam: Exam }) {
         let description = "Could not download the question paper. Please try again later.";
         if (error.code === 'storage/object-not-found') {
             description = `The question paper for this exam (${exam.id}.pdf) has not been uploaded.`;
+            console.error(`File not found: question-papers/${exam.id}.pdf`);
+        } else if (error.code === 'storage/unauthorized') {
+            description = "You do not have permission to download this file. Please check storage rules.";
+            console.error("Firebase Storage: Unauthorized access.");
         }
         toast({
             variant: "destructive",
@@ -501,7 +525,7 @@ export function ExamRoom({ exam }: { exam: Exam }) {
                 ) : (
                     <AlertDialog>
                       <AlertDialogTrigger asChild>
-                        <Button disabled={(status !== 'ExamOngoing' && !isTestExam) || attendanceMarked || isTrial} className="w-full">
+                        <Button disabled={(status !== 'ExamOngoing' && !isTestExam && !isTrial) || attendanceMarked} className="w-full">
                             <UserRoundCheck className="mr-2 h-4 w-4"/> Mark Attendance
                         </Button>
                       </AlertDialogTrigger>
@@ -529,7 +553,7 @@ export function ExamRoom({ exam }: { exam: Exam }) {
                       </AlertDialogContent>
                     </AlertDialog>
                 )}
-                 {isTrial && <p className="text-xs text-muted-foreground pt-2">Attendance marking is disabled in trial mode.</p>}
+                {isTrial && <p className="text-xs text-muted-foreground pt-2">Attendance marking is disabled in trial mode.</p>}
               </div>
                <div className="space-y-2">
                 <div className="flex items-center gap-2 font-semibold"><FileDown /> Question Paper</div>
