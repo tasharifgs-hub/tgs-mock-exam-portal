@@ -2,19 +2,17 @@ rules_version = '2';
 
 service firebase.storage {
   match /b/{bucket}/o {
-    // Default security rule: Deny all read and write access by default.
+    // Default to deny all access
     match /{allPaths=**} {
       allow read, write: if false;
     }
 
-    // Allow public read access to question papers.
+    // Allow public read for question papers
     match /question-papers/{paperName} {
       allow read: if true;
-      allow write: if false; // Nobody can upload/overwrite papers except through the console.
     }
 
-    // Allow authenticated users to read and write to their own submission folders.
-    // The {userId} wildcard must match the authenticated user's UID.
+    // Allow authenticated users to read and write to their own submission folders
     match /submissions/{examId}/{userId}/{fileName} {
       allow read, write: if request.auth != null && request.auth.uid == userId;
     }
