@@ -15,7 +15,7 @@ import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, 
 import { CheckCircle, Clock, FileDown, Loader2, Paperclip, Upload, UserRoundCheck, XCircle, Camera, ScanLine, FileCheck2, Info } from 'lucide-react';
 import { Progress } from '../ui/progress';
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, DialogTrigger } from '../ui/dialog';
-import BarcodeScanner from 'react-barcode-scanner';
+import { BarcodeScanner } from 'react-barcode-scanner';
 import { Alert, AlertTitle, AlertDescription } from '../ui/alert';
 import { format, toDate } from 'date-fns';
 
