@@ -40,7 +40,7 @@ const BarcodeScanner = ({ onScanSuccess }: { onScanSuccess: (data: string) => vo
   const [hasPermission, setHasPermission] = useState<boolean | null>(null);
 
   useEffect(() => {
-    let stream: MediaStream;
+    let stream: MediaStream | null = null;
     let animationFrameId: number;
 
     const tick = () => {
@@ -76,8 +76,6 @@ const BarcodeScanner = ({ onScanSuccess }: { onScanSuccess: (data: string) => vo
         setHasPermission(true);
         if (videoRef.current) {
           videoRef.current.srcObject = stream;
-          videoRef.current.play();
-          animationFrameId = requestAnimationFrame(tick);
         }
       } catch (err) {
         setHasPermission(false);
@@ -87,13 +85,50 @@ const BarcodeScanner = ({ onScanSuccess }: { onScanSuccess: (data: string) => vo
 
     startScan();
 
+    const currentStream = stream;
     return () => {
-      if (stream) {
-        stream.getTracks().forEach(track => track.stop());
+      if (currentStream) {
+        currentStream.getTracks().forEach(track => track.stop());
       }
-      cancelAnimationFrame(animationFrameId);
+      if (animationFrameId) {
+        cancelAnimationFrame(animationFrameId);
+      }
     };
   }, [onScanSuccess]);
+
+  const handleCanPlay = () => {
+    if (videoRef.current) {
+      videoRef.current.play();
+      requestAnimationFrame(tick);
+    }
+  };
+  
+  // New tick function for handleCanPlay
+  const tick = () => {
+    if (videoRef.current && videoRef.current.readyState === videoRef.current.HAVE_ENOUGH_DATA) {
+      if (canvasRef.current) {
+        const canvas = canvasRef.current.getContext('2d');
+        if (canvas) {
+          canvasRef.current.height = videoRef.current.videoHeight;
+          canvasRef.current.width = videoRef.current.videoWidth;
+          canvas.drawImage(videoRef.current, 0, 0, canvasRef.current.width, canvasRef.current.height);
+          const imageData = canvas.getImageData(0, 0, canvasRef.current.width, canvasRef.current.height);
+          const code = jsQR(imageData.data, imageData.width, imageData.height, {
+            inversionAttempts: 'dontInvert',
+          });
+          if (code) {
+            onScanSuccess(code.data);
+            if (videoRef.current.srcObject) {
+              const stream = videoRef.current.srcObject as MediaStream;
+              stream.getTracks().forEach((track) => track.stop());
+            }
+            return; // Stop ticking
+          }
+        }
+      }
+    }
+    requestAnimationFrame(tick);
+  };
 
   return (
     <div className="relative w-full aspect-video rounded-md overflow-hidden border">
@@ -103,7 +138,7 @@ const BarcodeScanner = ({ onScanSuccess }: { onScanSuccess: (data: string) => vo
           <AlertDescription>Please enable camera permissions in your browser to use the scanner.</AlertDescription>
         </Alert>
       )}
-      <video ref={videoRef} className="w-full h-full object-cover" muted playsInline />
+      <video ref={videoRef} className="w-full h-full object-cover" muted playsInline onCanPlay={handleCanPlay} />
       <canvas ref={canvasRef} style={{ display: 'none' }} />
        <div className="absolute inset-0 border-4 border-primary/50 pointer-events-none"/>
     </div>
