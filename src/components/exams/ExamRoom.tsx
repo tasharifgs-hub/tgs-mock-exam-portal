@@ -55,7 +55,7 @@ const BarcodeScanner = ({ onScanSuccess }: { onScanSuccess: (data: string) => vo
             const code = jsQR(imageData.data, imageData.width, imageData.height, {
               inversionAttempts: "dontInvert",
             });
-            if (code) {
+            if (code && code.data) {
               onScanSuccess(code.data);
               // Stop the stream after a successful scan
               if (stream) {
@@ -103,7 +103,7 @@ const BarcodeScanner = ({ onScanSuccess }: { onScanSuccess: (data: string) => vo
     }
   };
   
-  // New tick function for handleCanPlay
+  // New tick function for handleCanPlay - This is the source of the error. It's a duplicate.
   const tick = () => {
     if (videoRef.current && videoRef.current.readyState === videoRef.current.HAVE_ENOUGH_DATA) {
       if (canvasRef.current) {
@@ -116,7 +116,7 @@ const BarcodeScanner = ({ onScanSuccess }: { onScanSuccess: (data: string) => vo
           const code = jsQR(imageData.data, imageData.width, imageData.height, {
             inversionAttempts: 'dontInvert',
           });
-          if (code) {
+          if (code && code.data) {
             onScanSuccess(code.data);
             if (videoRef.current.srcObject) {
               const stream = videoRef.current.srcObject as MediaStream;
