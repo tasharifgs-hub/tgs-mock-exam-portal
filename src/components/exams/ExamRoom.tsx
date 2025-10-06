@@ -83,13 +83,12 @@ const UploadWorkflowCard = ({
     setUploadState(prev => ({...prev, isScanning: true, error: undefined}));
   };
 
-  const handleScan = (err: any, data: any) => {
+  const handleScan = (data: any) => {
     if (data) {
-        setUploadState(prev => ({ ...prev, barcodeData: data.text, isScanning: false }));
-        toast({ title: "Barcode Scanned!", description: `Data: ${data.text}`});
-    }
-    if (err) {
-        console.error('Scan Error:', err);
+        setUploadState(prev => ({ ...prev, barcodeData: data, isScanning: false }));
+        toast({ title: "Barcode Scanned!", description: `Data: ${data}`});
+    } else {
+        console.error('Scan Error: No data received');
         setUploadState(prev => ({ ...prev, isScanning: false, error: 'Could not scan barcode. Please try again with better lighting and focus.' }));
     }
   }
@@ -243,8 +242,7 @@ const UploadWorkflowCard = ({
                     {uploadState.isScanning && (
                       <div className="relative w-full aspect-video rounded-md overflow-hidden border">
                          <BarcodeScanner
-                            onUpdate={handleScan}
-                            stopStream={!uploadState.isScanning}
+                            onScan={handleScan}
                          />
                          <div className="absolute inset-0 border-4 border-primary/50 pointer-events-none"/>
                       </div>
