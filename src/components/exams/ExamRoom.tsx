@@ -1,5 +1,3 @@
-
-
 'use client';
 
 import React, { useEffect, useState, useMemo, useCallback } from 'react';
@@ -626,7 +624,3 @@ export function ExamRoom({ exam }: { exam: Exam }) {
     </div>
   );
 }
-
-    
-
-    
