@@ -242,7 +242,7 @@ const UploadWorkflowCard = ({
                     {uploadState.isScanning && (
                       <div className="relative w-full aspect-video rounded-md overflow-hidden border">
                          <BarcodeScanner
-                            onScan={handleScan}
+                            onReceive={handleScan}
                          />
                          <div className="absolute inset-0 border-4 border-primary/50 pointer-events-none"/>
                       </div>
