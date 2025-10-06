@@ -1,3 +1,4 @@
+
 'use client';
 
 import React, { useEffect, useState, useMemo, useCallback, useRef } from 'react';
@@ -12,10 +13,10 @@ import { Badge } from '../ui/badge';
 import Countdown from './Countdown';
 import { Input } from '../ui/input';
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle, AlertDialogTrigger } from '../ui/alert-dialog';
-import { CheckCircle, Clock, FileDown, Loader2, Paperclip, Upload, UserRoundCheck, XCircle, Camera, ScanLine, FileCheck2, Info } from 'lucide-react';
+import { CheckCircle, Clock, FileDown, Loader2, Paperclip, Upload, UserRoundCheck, XCircle, Camera, ScanLine, FileCheck2 } from 'lucide-react';
 import { Progress } from '../ui/progress';
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, DialogTrigger } from '../ui/dialog';
-import { BarcodeScanner } from 'react-zxing';
+import { Scanner } from 'react-zxing';
 import { Alert, AlertTitle, AlertDescription } from '../ui/alert';
 import { format, toDate } from 'date-fns';
 
@@ -34,10 +35,10 @@ interface UploadState {
   error?: string;
 }
 
-const Scanner = ({ onScanSuccess }: { onScanSuccess: (data: string) => void }) => {
+const BarcodeScannerComponent = ({ onScanSuccess }: { onScanSuccess: (data: string) => void }) => {
     return (
         <div className="relative w-full aspect-video rounded-md overflow-hidden border bg-black">
-            <BarcodeScanner
+            <Scanner
                 onResult={(result) => {
                     if (result) {
                         onScanSuccess(result.getText());
@@ -256,7 +257,7 @@ const UploadWorkflowCard = ({
                      <Button onClick={handleStartScan} variant="outline" className="w-full"><Camera className="mr-2 h-4 w-4"/>Start Scanner</Button>
                    )}
                     {uploadState.isScanning && (
-                      <Scanner
+                      <BarcodeScannerComponent
                          onScanSuccess={handleScan}
                       />
                    )}
