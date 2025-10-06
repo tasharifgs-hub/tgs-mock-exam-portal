@@ -38,63 +38,36 @@ const BarcodeScanner = ({ onScanSuccess }: { onScanSuccess: (data: string) => vo
   const videoRef = useRef<HTMLVideoElement>(null);
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const [hasPermission, setHasPermission] = useState<boolean | null>(null);
+  const [stream, setStream] = useState<MediaStream | null>(null);
 
   useEffect(() => {
-    let stream: MediaStream | null = null;
-    let animationFrameId: number;
-
-    const tick = () => {
-      if (videoRef.current && videoRef.current.readyState === videoRef.current.HAVE_ENOUGH_DATA) {
-        if (canvasRef.current) {
-          const canvas = canvasRef.current.getContext('2d');
-          if (canvas) {
-            canvasRef.current.height = videoRef.current.videoHeight;
-            canvasRef.current.width = videoRef.current.videoWidth;
-            canvas.drawImage(videoRef.current, 0, 0, canvasRef.current.width, canvasRef.current.height);
-            const imageData = canvas.getImageData(0, 0, canvasRef.current.width, canvasRef.current.height);
-            const code = jsQR(imageData.data, imageData.width, imageData.height, {
-              inversionAttempts: "dontInvert",
-            });
-            if (code && code.data) {
-              onScanSuccess(code.data);
-              // Stop the stream after a successful scan
-              if (stream) {
-                stream.getTracks().forEach(track => track.stop());
-              }
-              cancelAnimationFrame(animationFrameId);
-              return;
-            }
-          }
-        }
+    // This effect handles the cleanup of the camera stream.
+    // It will be triggered when the component unmounts or `stream` changes.
+    return () => {
+      if (stream) {
+        stream.getTracks().forEach(track => track.stop());
       }
-      animationFrameId = requestAnimationFrame(tick);
     };
-
-    const startScan = async () => {
+  }, [stream]);
+  
+  const startScan = async () => {
       try {
-        stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'environment' } });
+        const mediaStream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'environment' } });
+        setStream(mediaStream);
         setHasPermission(true);
         if (videoRef.current) {
-          videoRef.current.srcObject = stream;
+          videoRef.current.srcObject = mediaStream;
         }
       } catch (err) {
         setHasPermission(false);
         console.error("Camera access denied:", err);
       }
-    };
+  };
 
+  useEffect(() => {
+    // Automatically start scanning when the component is rendered
     startScan();
-
-    const currentStream = stream;
-    return () => {
-      if (currentStream) {
-        currentStream.getTracks().forEach(track => track.stop());
-      }
-      if (animationFrameId) {
-        cancelAnimationFrame(animationFrameId);
-      }
-    };
-  }, [onScanSuccess]);
+  }, []);
 
   const handleCanPlay = () => {
     if (videoRef.current) {
@@ -102,45 +75,56 @@ const BarcodeScanner = ({ onScanSuccess }: { onScanSuccess: (data: string) => vo
       requestAnimationFrame(tick);
     }
   };
-  
-  // New tick function for handleCanPlay - This is the source of the error. It's a duplicate.
+
   const tick = () => {
     if (videoRef.current && videoRef.current.readyState === videoRef.current.HAVE_ENOUGH_DATA) {
-      if (canvasRef.current) {
-        const canvas = canvasRef.current.getContext('2d');
-        if (canvas) {
-          canvasRef.current.height = videoRef.current.videoHeight;
-          canvasRef.current.width = videoRef.current.videoWidth;
-          canvas.drawImage(videoRef.current, 0, 0, canvasRef.current.width, canvasRef.current.height);
-          const imageData = canvas.getImageData(0, 0, canvasRef.current.width, canvasRef.current.height);
-          const code = jsQR(imageData.data, imageData.width, imageData.height, {
-            inversionAttempts: 'dontInvert',
-          });
-          if (code && code.data) {
-            onScanSuccess(code.data);
-            if (videoRef.current.srcObject) {
-              const stream = videoRef.current.srcObject as MediaStream;
-              stream.getTracks().forEach((track) => track.stop());
+        if (canvasRef.current) {
+            const canvas = canvasRef.current.getContext('2d');
+            if (canvas) {
+                canvasRef.current.height = videoRef.current.videoHeight;
+                canvasRef.current.width = videoRef.current.videoWidth;
+                canvas.drawImage(videoRef.current, 0, 0, canvasRef.current.width, canvasRef.current.height);
+                const imageData = canvas.getImageData(0, 0, canvasRef.current.width, canvasRef.current.height);
+                const code = jsQR(imageData.data, imageData.width, imageData.height, {
+                    inversionAttempts: "dontInvert",
+                });
+                if (code && code.data) {
+                    onScanSuccess(code.data);
+                    // Stop the stream and further scanning after a successful scan
+                    if (videoRef.current && videoRef.current.srcObject) {
+                        const currentStream = videoRef.current.srcObject as MediaStream;
+                        currentStream.getTracks().forEach(track => track.stop());
+                    }
+                    return; // Stop the tick loop
+                }
             }
-            return; // Stop ticking
-          }
         }
-      }
     }
+    // Continue scanning if no code is found
     requestAnimationFrame(tick);
   };
 
+
   return (
     <div className="relative w-full aspect-video rounded-md overflow-hidden border">
-      {hasPermission === false && (
+      {hasPermission === false ? (
         <Alert variant="destructive">
           <AlertTitle>Camera Access Denied</AlertTitle>
           <AlertDescription>Please enable camera permissions in your browser to use the scanner.</AlertDescription>
         </Alert>
+      ) : (
+        <>
+            <video 
+                ref={videoRef} 
+                className="w-full h-full object-cover" 
+                muted 
+                playsInline 
+                onCanPlay={handleCanPlay} 
+            />
+            <canvas ref={canvasRef} style={{ display: 'none' }} />
+            <div className="absolute inset-0 border-4 border-primary/50 pointer-events-none"/>
+        </>
       )}
-      <video ref={videoRef} className="w-full h-full object-cover" muted playsInline onCanPlay={handleCanPlay} />
-      <canvas ref={canvasRef} style={{ display: 'none' }} />
-       <div className="absolute inset-0 border-4 border-primary/50 pointer-events-none"/>
     </div>
   );
 };
