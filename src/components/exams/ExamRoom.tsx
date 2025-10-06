@@ -1,4 +1,5 @@
 
+
 'use client';
 
 import React, { useEffect, useState, useMemo, useCallback } from 'react';
@@ -16,7 +17,7 @@ import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, 
 import { CheckCircle, Clock, FileDown, Loader2, Paperclip, Upload, UserRoundCheck, XCircle, Camera, ScanLine, FileCheck2, Info } from 'lucide-react';
 import { Progress } from '../ui/progress';
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, DialogTrigger } from '../ui/dialog';
-import { Scanner } from 'react-zxing';
+import { BarcodeScanner } from 'react-zxing';
 import { BarcodeFormat } from '@zxing/library';
 import { Alert, AlertTitle, AlertDescription } from '../ui/alert';
 import { format, toDate } from 'date-fns';
@@ -240,7 +241,7 @@ const UploadWorkflowCard = ({
                    )}
                     {uploadState.isScanning && (
                       <div className="relative w-full aspect-video rounded-md overflow-hidden border">
-                         <Scanner
+                         <BarcodeScanner
                             formats={[BarcodeFormat.CODE_39]}
                             onResult={(result) => handleScan(result.getText())}
                             onError={(error) => {
@@ -625,3 +626,5 @@ export function ExamRoom({ exam }: { exam: Exam }) {
     </div>
   );
 }
+
+    
