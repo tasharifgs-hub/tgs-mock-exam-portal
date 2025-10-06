@@ -16,7 +16,8 @@ import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, 
 import { CheckCircle, Clock, FileDown, Loader2, Paperclip, Upload, UserRoundCheck, XCircle, Camera, ScanLine, FileCheck2, Info } from 'lucide-react';
 import { Progress } from '../ui/progress';
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, DialogTrigger } from '../ui/dialog';
-import QrScanner from 'react-qr-scanner';
+import { Scanner } from 'react-zxing';
+import { BarcodeFormat } from '@zxing/library';
 import { Alert, AlertTitle, AlertDescription } from '../ui/alert';
 import { format, toDate } from 'date-fns';
 
@@ -33,7 +34,6 @@ interface UploadState {
   isUploading: boolean;
   progress: number;
   error?: string;
-  stream?: MediaStream; // To hold the stream and stop it later
 }
 
 const UploadWorkflowCard = ({
@@ -66,9 +66,6 @@ const UploadWorkflowCard = ({
   });
 
   const resetWorkflow = useCallback(() => {
-    if (uploadState.stream) {
-        uploadState.stream.getTracks().forEach(track => track.stop());
-    }
     setUploadState({
         step: 'confirm',
         barcodeData: null,
@@ -76,10 +73,9 @@ const UploadWorkflowCard = ({
         isScanning: false,
         isUploading: false,
         progress: 0,
-        stream: undefined,
     });
     setIsOpen(false);
-  }, [uploadState.stream]);
+  }, []);
 
   const handleNextStep = () => {
     if (uploadState.step === 'confirm') setUploadState(prev => ({ ...prev, step: 'scan' }));
@@ -89,19 +85,11 @@ const UploadWorkflowCard = ({
     setUploadState(prev => ({...prev, isScanning: true, error: undefined}));
   };
 
-  const handleScan = (data: { text: string } | null) => {
+  const handleScan = (data: string | null) => {
     if (data) {
-        if (uploadState.stream) {
-          uploadState.stream.getTracks().forEach(track => track.stop());
-        }
-        setUploadState(prev => ({ ...prev, barcodeData: data.text, isScanning: false, stream: undefined }));
-        toast({ title: "Barcode Scanned!", description: `Data: ${data.text}`});
+        setUploadState(prev => ({ ...prev, barcodeData: data, isScanning: false }));
+        toast({ title: "Barcode Scanned!", description: `Data: ${data}`});
     }
-  }
-
-  const handleScanError = (err: any) => {
-    console.error("Scan Error:", err);
-    setUploadState(prev => ({ ...prev, isScanning: false, error: 'Could not start scanner. Please ensure your browser has camera permissions.' }));
   }
 
   const handleFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -252,16 +240,13 @@ const UploadWorkflowCard = ({
                    )}
                     {uploadState.isScanning && (
                       <div className="relative w-full aspect-video rounded-md overflow-hidden border">
-                         <QrScanner
-                           onScan={handleScan}
-                           onError={handleScanError}
-                           constraints={{ video: { facingMode: 'environment' } }}
-                           onLoad={(a: any, b: any) => {
-                             if(b){
-                               setUploadState(prev => ({...prev, stream: b}));
-                             }
-                           }}
-                           className="absolute inset-0 w-full h-full object-cover"
+                         <Scanner
+                            formats={[BarcodeFormat.CODE_39]}
+                            onResult={(result) => handleScan(result.getText())}
+                            onError={(error) => {
+                                console.error(error);
+                                setUploadState(prev => ({ ...prev, isScanning: false, error: 'Could not start scanner. Please ensure camera permissions are granted and there is enough light.' }));
+                            }}
                          />
                          <div className="absolute inset-0 border-4 border-primary/50 pointer-events-none"/>
                       </div>
@@ -525,9 +510,12 @@ export function ExamRoom({ exam }: { exam: Exam }) {
                 ) : (
                     <AlertDialog>
                       <AlertDialogTrigger asChild>
-                        <Button disabled={(status !== 'ExamOngoing' && !isTestExam && !isTrial) || attendanceMarked} className="w-full">
-                            <UserRoundCheck className="mr-2 h-4 w-4"/> Mark Attendance
-                        </Button>
+                         <Button
+                            disabled={(status !== 'ExamOngoing' && !isTestExam && !isTrial) || attendanceMarked}
+                            className="w-full"
+                          >
+                            <UserRoundCheck className="mr-2 h-4 w-4" /> Mark Attendance
+                          </Button>
                       </AlertDialogTrigger>
                       <AlertDialogContent>
                         <AlertDialogHeader>
@@ -553,12 +541,16 @@ export function ExamRoom({ exam }: { exam: Exam }) {
                       </AlertDialogContent>
                     </AlertDialog>
                 )}
-                {isTrial && <p className="text-xs text-muted-foreground pt-2">Attendance marking is disabled in trial mode.</p>}
+                 {(isTrial && !attendanceMarked) && (
+                    <Button onClick={handleMarkAttendance} className="w-full">
+                        <UserRoundCheck className="mr-2 h-4 w-4" /> Mark Attendance (Trial)
+                    </Button>
+                )}
               </div>
                <div className="space-y-2">
                 <div className="flex items-center gap-2 font-semibold"><FileDown /> Question Paper</div>
                 { (status !== 'ExamOngoing' && !isTrial && !isTestExam) &&
-                    <p className="text-sm text-muted-foreground">Paper will unlock only when the exam begins.</p>
+                    <p className="text-sm text-muted-foreground">Paper will unlock when the exam begins.</p>
                 }
                  <Button 
                     onClick={handleDownloadPaper}
