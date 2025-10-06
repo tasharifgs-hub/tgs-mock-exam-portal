@@ -15,8 +15,7 @@ import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, 
 import { CheckCircle, Clock, FileDown, Loader2, Paperclip, Upload, UserRoundCheck, XCircle, Camera, ScanLine, FileCheck2, Info } from 'lucide-react';
 import { Progress } from '../ui/progress';
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, DialogTrigger } from '../ui/dialog';
-import { BarcodeScanner } from 'react-zxing';
-import { BarcodeFormat } from '@zxing/library';
+import BarcodeScanner from 'react-barcode-scanner';
 import { Alert, AlertTitle, AlertDescription } from '../ui/alert';
 import { format, toDate } from 'date-fns';
 
@@ -84,11 +83,14 @@ const UploadWorkflowCard = ({
     setUploadState(prev => ({...prev, isScanning: true, error: undefined}));
   };
 
-  const handleScan = (data: any) => {
+  const handleScan = (err: any, data: any) => {
     if (data) {
-        const text = data.getText();
-        setUploadState(prev => ({ ...prev, barcodeData: text, isScanning: false }));
-        toast({ title: "Barcode Scanned!", description: `Data: ${text}`});
+        setUploadState(prev => ({ ...prev, barcodeData: data.text, isScanning: false }));
+        toast({ title: "Barcode Scanned!", description: `Data: ${data.text}`});
+    }
+    if (err) {
+        console.error('Scan Error:', err);
+        setUploadState(prev => ({ ...prev, isScanning: false, error: 'Could not scan barcode. Please try again with better lighting and focus.' }));
     }
   }
 
@@ -241,12 +243,8 @@ const UploadWorkflowCard = ({
                     {uploadState.isScanning && (
                       <div className="relative w-full aspect-video rounded-md overflow-hidden border">
                          <BarcodeScanner
-                            formats={[BarcodeFormat.CODE_39]}
-                            onResult={handleScan}
-                            onError={(error: any) => {
-                                console.error(error);
-                                setUploadState(prev => ({ ...prev, isScanning: false, error: 'Could not start scanner. Please ensure camera permissions are granted and there is enough light.' }));
-                            }}
+                            onUpdate={handleScan}
+                            stopStream={!uploadState.isScanning}
                          />
                          <div className="absolute inset-0 border-4 border-primary/50 pointer-events-none"/>
                       </div>
