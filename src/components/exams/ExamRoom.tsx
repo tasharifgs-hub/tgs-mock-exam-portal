@@ -84,10 +84,11 @@ const UploadWorkflowCard = ({
     setUploadState(prev => ({...prev, isScanning: true, error: undefined}));
   };
 
-  const handleScan = (data: string | null) => {
+  const handleScan = (data: any) => {
     if (data) {
-        setUploadState(prev => ({ ...prev, barcodeData: data, isScanning: false }));
-        toast({ title: "Barcode Scanned!", description: `Data: ${data}`});
+        const text = data.getText();
+        setUploadState(prev => ({ ...prev, barcodeData: text, isScanning: false }));
+        toast({ title: "Barcode Scanned!", description: `Data: ${text}`});
     }
   }
 
@@ -241,8 +242,8 @@ const UploadWorkflowCard = ({
                       <div className="relative w-full aspect-video rounded-md overflow-hidden border">
                          <BarcodeScanner
                             formats={[BarcodeFormat.CODE_39]}
-                            onResult={(result) => handleScan(result.getText())}
-                            onError={(error) => {
+                            onResult={handleScan}
+                            onError={(error: any) => {
                                 console.error(error);
                                 setUploadState(prev => ({ ...prev, isScanning: false, error: 'Could not start scanner. Please ensure camera permissions are granted and there is enough light.' }));
                             }}
