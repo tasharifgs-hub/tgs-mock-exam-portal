@@ -15,7 +15,7 @@ import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, 
 import { CheckCircle, Clock, FileDown, Loader2, Paperclip, Upload, UserRoundCheck, XCircle, Camera, ScanLine, FileCheck2, Info } from 'lucide-react';
 import { Progress } from '../ui/progress';
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, DialogTrigger } from '../ui/dialog';
-import jsQR from 'jsqr';
+import { BarcodeScanner } from 'react-zxing';
 import { Alert, AlertTitle, AlertDescription } from '../ui/alert';
 import { format, toDate } from 'date-fns';
 
@@ -34,104 +34,19 @@ interface UploadState {
   error?: string;
 }
 
-const BarcodeScanner = ({ onScanSuccess }: { onScanSuccess: (data: string) => void }) => {
-  const videoRef = useRef<HTMLVideoElement>(null);
-  const canvasRef = useRef<HTMLCanvasElement>(null);
-  const [hasPermission, setHasPermission] = useState<boolean | null>(null);
-  const [stream, setStream] = useState<MediaStream | null>(null);
-  const animationFrameId = useRef<number>();
-
-  const startScan = async () => {
-    try {
-      if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
-        setHasPermission(false);
-        console.error("Camera not supported on this browser.");
-        return;
-      }
-      const mediaStream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'environment' } });
-      setStream(mediaStream);
-      setHasPermission(true);
-      if (videoRef.current) {
-        videoRef.current.srcObject = mediaStream;
-      }
-    } catch (err) {
-      setHasPermission(false);
-      console.error("Camera access denied:", err);
-    }
-  };
-
-  const stopScan = useCallback(() => {
-    if (stream) {
-      stream.getTracks().forEach(track => track.stop());
-    }
-    if (animationFrameId.current) {
-      cancelAnimationFrame(animationFrameId.current);
-    }
-  }, [stream]);
-
-  const tick = () => {
-    if (videoRef.current && videoRef.current.readyState === videoRef.current.HAVE_ENOUGH_DATA) {
-      if (canvasRef.current) {
-        const canvas = canvasRef.current.getContext('2d');
-        if (canvas) {
-          canvasRef.current.height = videoRef.current.videoHeight;
-          canvasRef.current.width = videoRef.current.videoWidth;
-          canvas.drawImage(videoRef.current, 0, 0, canvasRef.current.width, canvasRef.current.height);
-          const imageData = canvas.getImageData(0, 0, canvasRef.current.width, canvasRef.current.height);
-          const code = jsQR(imageData.data, imageData.width, imageData.height, {
-            inversionAttempts: "dontInvert",
-          });
-          if (code && code.data) {
-            onScanSuccess(code.data);
-            stopScan();
-            return;
-          }
-        }
-      }
-    }
-    animationFrameId.current = requestAnimationFrame(tick);
-  };
-  
-  // This effect handles the camera start and cleanup
-  useEffect(() => {
-    startScan();
-    
-    // Cleanup function: stopScan will be called when the component unmounts
-    return () => {
-      stopScan();
-    };
-  // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []); // Run only once
-
-  const handleCanPlay = () => {
-      if (videoRef.current) {
-          videoRef.current.play();
-          animationFrameId.current = requestAnimationFrame(tick);
-      }
-  };
-
-  return (
-    <div className="relative w-full aspect-video rounded-md overflow-hidden border bg-black">
-      {hasPermission === false ? (
-        <Alert variant="destructive">
-          <AlertTitle>Camera Access Denied</AlertTitle>
-          <AlertDescription>Please enable camera permissions in your browser to use the scanner.</AlertDescription>
-        </Alert>
-      ) : (
-        <>
-            <video 
-                ref={videoRef} 
-                className="w-full h-full object-cover" 
-                muted 
-                playsInline
-                onCanPlay={handleCanPlay} 
+const Scanner = ({ onScanSuccess }: { onScanSuccess: (data: string) => void }) => {
+    return (
+        <div className="relative w-full aspect-video rounded-md overflow-hidden border bg-black">
+            <BarcodeScanner
+                onResult={(result) => {
+                    if (result) {
+                        onScanSuccess(result.getText());
+                    }
+                }}
             />
-            <canvas ref={canvasRef} style={{ display: 'none' }} />
             <div className="absolute inset-0 border-4 border-primary/50 pointer-events-none"/>
-        </>
-      )}
-    </div>
-  );
+        </div>
+    );
 };
 
 
@@ -341,7 +256,7 @@ const UploadWorkflowCard = ({
                      <Button onClick={handleStartScan} variant="outline" className="w-full"><Camera className="mr-2 h-4 w-4"/>Start Scanner</Button>
                    )}
                     {uploadState.isScanning && (
-                      <BarcodeScanner
+                      <Scanner
                          onScanSuccess={handleScan}
                       />
                    )}
