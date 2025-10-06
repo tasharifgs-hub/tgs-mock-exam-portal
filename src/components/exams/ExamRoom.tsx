@@ -39,74 +39,79 @@ const BarcodeScanner = ({ onScanSuccess }: { onScanSuccess: (data: string) => vo
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const [hasPermission, setHasPermission] = useState<boolean | null>(null);
   const [stream, setStream] = useState<MediaStream | null>(null);
+  const animationFrameId = useRef<number>();
 
-  useEffect(() => {
-    // This effect handles the cleanup of the camera stream.
-    // It will be triggered when the component unmounts or `stream` changes.
-    return () => {
-      if (stream) {
-        stream.getTracks().forEach(track => track.stop());
-      }
-    };
-  }, [stream]);
-  
   const startScan = async () => {
-      try {
-        const mediaStream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'environment' } });
-        setStream(mediaStream);
-        setHasPermission(true);
-        if (videoRef.current) {
-          videoRef.current.srcObject = mediaStream;
-        }
-      } catch (err) {
+    try {
+      if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
         setHasPermission(false);
-        console.error("Camera access denied:", err);
+        console.error("Camera not supported on this browser.");
+        return;
       }
-  };
-
-  useEffect(() => {
-    // Automatically start scanning when the component is rendered
-    startScan();
-  }, []);
-
-  const handleCanPlay = () => {
-    if (videoRef.current) {
-      videoRef.current.play();
-      requestAnimationFrame(tick);
+      const mediaStream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'environment' } });
+      setStream(mediaStream);
+      setHasPermission(true);
+      if (videoRef.current) {
+        videoRef.current.srcObject = mediaStream;
+      }
+    } catch (err) {
+      setHasPermission(false);
+      console.error("Camera access denied:", err);
     }
   };
+
+  const stopScan = useCallback(() => {
+    if (stream) {
+      stream.getTracks().forEach(track => track.stop());
+    }
+    if (animationFrameId.current) {
+      cancelAnimationFrame(animationFrameId.current);
+    }
+  }, [stream]);
 
   const tick = () => {
     if (videoRef.current && videoRef.current.readyState === videoRef.current.HAVE_ENOUGH_DATA) {
-        if (canvasRef.current) {
-            const canvas = canvasRef.current.getContext('2d');
-            if (canvas) {
-                canvasRef.current.height = videoRef.current.videoHeight;
-                canvasRef.current.width = videoRef.current.videoWidth;
-                canvas.drawImage(videoRef.current, 0, 0, canvasRef.current.width, canvasRef.current.height);
-                const imageData = canvas.getImageData(0, 0, canvasRef.current.width, canvasRef.current.height);
-                const code = jsQR(imageData.data, imageData.width, imageData.height, {
-                    inversionAttempts: "dontInvert",
-                });
-                if (code && code.data) {
-                    onScanSuccess(code.data);
-                    // Stop the stream and further scanning after a successful scan
-                    if (videoRef.current && videoRef.current.srcObject) {
-                        const currentStream = videoRef.current.srcObject as MediaStream;
-                        currentStream.getTracks().forEach(track => track.stop());
-                    }
-                    return; // Stop the tick loop
-                }
-            }
+      if (canvasRef.current) {
+        const canvas = canvasRef.current.getContext('2d');
+        if (canvas) {
+          canvasRef.current.height = videoRef.current.videoHeight;
+          canvasRef.current.width = videoRef.current.videoWidth;
+          canvas.drawImage(videoRef.current, 0, 0, canvasRef.current.width, canvasRef.current.height);
+          const imageData = canvas.getImageData(0, 0, canvasRef.current.width, canvasRef.current.height);
+          const code = jsQR(imageData.data, imageData.width, imageData.height, {
+            inversionAttempts: "dontInvert",
+          });
+          if (code && code.data) {
+            onScanSuccess(code.data);
+            stopScan();
+            return;
+          }
         }
+      }
     }
-    // Continue scanning if no code is found
-    requestAnimationFrame(tick);
+    animationFrameId.current = requestAnimationFrame(tick);
+  };
+  
+  // This effect handles the camera start and cleanup
+  useEffect(() => {
+    startScan();
+    
+    // Cleanup function: stopScan will be called when the component unmounts
+    return () => {
+      stopScan();
+    };
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []); // Run only once
+
+  const handleCanPlay = () => {
+      if (videoRef.current) {
+          videoRef.current.play();
+          animationFrameId.current = requestAnimationFrame(tick);
+      }
   };
 
-
   return (
-    <div className="relative w-full aspect-video rounded-md overflow-hidden border">
+    <div className="relative w-full aspect-video rounded-md overflow-hidden border bg-black">
       {hasPermission === false ? (
         <Alert variant="destructive">
           <AlertTitle>Camera Access Denied</AlertTitle>
@@ -118,7 +123,7 @@ const BarcodeScanner = ({ onScanSuccess }: { onScanSuccess: (data: string) => vo
                 ref={videoRef} 
                 className="w-full h-full object-cover" 
                 muted 
-                playsInline 
+                playsInline
                 onCanPlay={handleCanPlay} 
             />
             <canvas ref={canvasRef} style={{ display: 'none' }} />
@@ -184,7 +189,7 @@ const UploadWorkflowCard = ({
         setUploadState(prev => ({ ...prev, barcodeData: data, isScanning: false }));
         toast({ title: "Barcode Scanned!", description: `Data: ${data}`});
     } else {
-        console.error('Scan Error: No data received');
+        console.error('Scan Error: No data received in handleScan');
         setUploadState(prev => ({ ...prev, isScanning: false, error: 'Could not scan barcode. Please try again with better lighting and focus.' }));
     }
   }
