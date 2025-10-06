@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useEffect, useState, useMemo, useCallback } from 'react';
+import React, { useEffect, useState, useMemo, useCallback, useRef } from 'react';
 import { useAuth } from '@/hooks/useAuth';
 import { Exam } from '@/lib/types';
 import { storage } from '@/lib/firebase';
@@ -15,7 +15,7 @@ import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, 
 import { CheckCircle, Clock, FileDown, Loader2, Paperclip, Upload, UserRoundCheck, XCircle, Camera, ScanLine, FileCheck2, Info } from 'lucide-react';
 import { Progress } from '../ui/progress';
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, DialogTrigger } from '../ui/dialog';
-import { BarcodeScanner } from 'react-barcode-scanner';
+import jsQR from 'jsqr';
 import { Alert, AlertTitle, AlertDescription } from '../ui/alert';
 import { format, toDate } from 'date-fns';
 
@@ -33,6 +33,83 @@ interface UploadState {
   progress: number;
   error?: string;
 }
+
+const BarcodeScanner = ({ onScanSuccess }: { onScanSuccess: (data: string) => void }) => {
+  const videoRef = useRef<HTMLVideoElement>(null);
+  const canvasRef = useRef<HTMLCanvasElement>(null);
+  const [hasPermission, setHasPermission] = useState<boolean | null>(null);
+
+  useEffect(() => {
+    let stream: MediaStream;
+    let animationFrameId: number;
+
+    const tick = () => {
+      if (videoRef.current && videoRef.current.readyState === videoRef.current.HAVE_ENOUGH_DATA) {
+        if (canvasRef.current) {
+          const canvas = canvasRef.current.getContext('2d');
+          if (canvas) {
+            canvasRef.current.height = videoRef.current.videoHeight;
+            canvasRef.current.width = videoRef.current.videoWidth;
+            canvas.drawImage(videoRef.current, 0, 0, canvasRef.current.width, canvasRef.current.height);
+            const imageData = canvas.getImageData(0, 0, canvasRef.current.width, canvasRef.current.height);
+            const code = jsQR(imageData.data, imageData.width, imageData.height, {
+              inversionAttempts: "dontInvert",
+            });
+            if (code) {
+              onScanSuccess(code.data);
+              // Stop the stream after a successful scan
+              if (stream) {
+                stream.getTracks().forEach(track => track.stop());
+              }
+              cancelAnimationFrame(animationFrameId);
+              return;
+            }
+          }
+        }
+      }
+      animationFrameId = requestAnimationFrame(tick);
+    };
+
+    const startScan = async () => {
+      try {
+        stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'environment' } });
+        setHasPermission(true);
+        if (videoRef.current) {
+          videoRef.current.srcObject = stream;
+          videoRef.current.play();
+          animationFrameId = requestAnimationFrame(tick);
+        }
+      } catch (err) {
+        setHasPermission(false);
+        console.error("Camera access denied:", err);
+      }
+    };
+
+    startScan();
+
+    return () => {
+      if (stream) {
+        stream.getTracks().forEach(track => track.stop());
+      }
+      cancelAnimationFrame(animationFrameId);
+    };
+  }, [onScanSuccess]);
+
+  return (
+    <div className="relative w-full aspect-video rounded-md overflow-hidden border">
+      {hasPermission === false && (
+        <Alert variant="destructive">
+          <AlertTitle>Camera Access Denied</AlertTitle>
+          <AlertDescription>Please enable camera permissions in your browser to use the scanner.</AlertDescription>
+        </Alert>
+      )}
+      <video ref={videoRef} className="w-full h-full object-cover" muted playsInline />
+      <canvas ref={canvasRef} style={{ display: 'none' }} />
+       <div className="absolute inset-0 border-4 border-primary/50 pointer-events-none"/>
+    </div>
+  );
+};
+
 
 const UploadWorkflowCard = ({
   title,
@@ -83,7 +160,7 @@ const UploadWorkflowCard = ({
     setUploadState(prev => ({...prev, isScanning: true, error: undefined}));
   };
 
-  const handleScan = (data: any) => {
+  const handleScan = (data: string) => {
     if (data) {
         setUploadState(prev => ({ ...prev, barcodeData: data, isScanning: false }));
         toast({ title: "Barcode Scanned!", description: `Data: ${data}`});
@@ -240,12 +317,9 @@ const UploadWorkflowCard = ({
                      <Button onClick={handleStartScan} variant="outline" className="w-full"><Camera className="mr-2 h-4 w-4"/>Start Scanner</Button>
                    )}
                     {uploadState.isScanning && (
-                      <div className="relative w-full aspect-video rounded-md overflow-hidden border">
-                         <BarcodeScanner
-                            onReceive={handleScan}
-                         />
-                         <div className="absolute inset-0 border-4 border-primary/50 pointer-events-none"/>
-                      </div>
+                      <BarcodeScanner
+                         onScanSuccess={handleScan}
+                      />
                    )}
                     {uploadState.barcodeData && (
                         <div className="flex items-center justify-center text-green-600 font-semibold gap-2 p-2 bg-green-500/10 rounded-md">
