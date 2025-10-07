@@ -17,7 +17,7 @@ import { CheckCircle, Clock, FileDown, Loader2, Paperclip, Upload, UserRoundChec
 import { Progress } from '../ui/progress';
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '../ui/dialog';
 import { Alert, AlertTitle, AlertDescription } from '../ui/alert';
-import { format, toDate } from 'date-ns';
+import { format, toDate } from 'date-fns';
 import { BrowserMultiFormatReader, IScannerControls } from '@zxing/library';
 
 // Types for better state management
