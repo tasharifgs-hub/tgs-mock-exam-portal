@@ -38,16 +38,18 @@ const BarcodeScannerComponent = ({ isOpen, onScanSuccess, onScanError }: { isOpe
     const videoRef = useRef<HTMLVideoElement>(null);
     const [hasPermission, setHasPermission] = useState<boolean | null>(null);
     const codeReader = useMemo(() => new BrowserMultiFormatReader(), []);
+    const controlsRef = useRef<{ stream: MediaStream | null }>({ stream: null });
+
 
     useEffect(() => {
-        let stream: MediaStream | null = null;
         let isMounted = true;
         
         const cleanup = () => {
              isMounted = false;
              codeReader.reset();
-             if (stream) {
-                 stream.getTracks().forEach(track => track.stop());
+             if (controlsRef.current.stream) {
+                controlsRef.current.stream.getTracks().forEach(track => track.stop());
+                controlsRef.current.stream = null;
              }
         }
 
@@ -62,9 +64,11 @@ const BarcodeScannerComponent = ({ isOpen, onScanSuccess, onScanError }: { isOpe
 
             try {
                 // 1. Get camera permissions and stream
-                stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'environment' } });
+                const stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'environment' } });
+                controlsRef.current.stream = stream;
+
                 if (!isMounted) {
-                    stream.getTracks().forEach(track => track.stop());
+                    cleanup();
                     return;
                 }
 
