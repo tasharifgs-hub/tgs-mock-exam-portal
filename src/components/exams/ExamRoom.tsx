@@ -36,14 +36,25 @@ type UploadSlot = 'omr' | 'answer' | 'attendanceA' | 'attendanceB';
 
 const BarcodeScannerComponent = ({ onScanSuccess, onScanError, isOpen }: { onScanSuccess: (data: string) => void; onScanError: (error: string) => void; isOpen: boolean }) => {
     const videoRef = useRef<HTMLVideoElement>(null);
-    const controlsRef = useRef<{ stream?: MediaStream, scanner?: IScannerControls }>({});
+    const controlsRef = useRef<{ stream?: MediaStream, reader?: BrowserMultiFormatReader, controls?: IScannerControls}>({});
     const [hasPermission, setHasPermission] = useState<boolean | null>(null);
+
+    const cleanup = useCallback(() => {
+        controlsRef.current.controls?.stop();
+        controlsRef.current.stream?.getTracks().forEach(track => track.stop());
+        if (videoRef.current) {
+            videoRef.current.srcObject = null;
+        }
+        controlsRef.current.stream = undefined;
+        controlsRef.current.controls = undefined;
+    }, []);
 
     useEffect(() => {
         if (isOpen) {
             const codeReader = new BrowserMultiFormatReader();
+            controlsRef.current.reader = codeReader;
 
-            const getCameraPermission = async () => {
+            const startScanner = async () => {
                 try {
                     const stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'environment' } });
                     setHasPermission(true);
@@ -51,52 +62,33 @@ const BarcodeScannerComponent = ({ onScanSuccess, onScanError, isOpen }: { onSca
 
                     if (videoRef.current) {
                         videoRef.current.srcObject = stream;
-                        const scannerControls = await codeReader.decodeFromStream(stream, videoRef.current, (result, error, controls) => {
+                        const controls = await codeReader.decodeFromStream(stream, videoRef.current, (result, error) => {
                             if (result) {
-                                controls.stop();
                                 onScanSuccess(result.getText());
+                                cleanup(); // Force cleanup on success
                             }
                             if (error && error.name !== 'NotFoundException') {
-                                // Don't spam console with 'not found' errors
                                 onScanError(error.message);
                             }
                         });
-                        controlsRef.current.scanner = scannerControls;
+                        controlsRef.current.controls = controls;
                     }
-                } catch (error) {
-                    console.error('Error accessing camera:', error);
+                } catch (err) {
+                    console.error('Camera permission error:', err);
                     setHasPermission(false);
-                    onScanError('Camera access was denied. Please enable camera permissions in your browser settings.');
+                    const error = err as Error;
+                    onScanError(`Camera access denied: ${error.message}. Please enable camera permissions in your browser settings.`);
                 }
             };
-
-            getCameraPermission();
-
+            startScanner();
         } else {
-            // Cleanup when dialog is closed
-            if (controlsRef.current.scanner) {
-                controlsRef.current.scanner.stop();
-                controlsRef.current.scanner = undefined;
-            }
-            if (controlsRef.current.stream) {
-                controlsRef.current.stream.getTracks().forEach(track => track.stop());
-                controlsRef.current.stream = undefined;
-            }
-             if (videoRef.current) {
-                videoRef.current.srcObject = null;
-            }
+            cleanup();
         }
 
-        // Final cleanup on component unmount
         return () => {
-            if (controlsRef.current.scanner) {
-                controlsRef.current.scanner.stop();
-            }
-            if (controlsRef.current.stream) {
-                controlsRef.current.stream.getTracks().forEach(track => track.stop());
-            }
+            cleanup();
         };
-    }, [isOpen, onScanSuccess, onScanError]);
+    }, [isOpen, onScanSuccess, onScanError, cleanup]);
 
     if (!isOpen) {
         return null;
