@@ -1,17 +1,14 @@
 rules_version = '2';
-
 service firebase.storage {
   match /b/{bucket}/o {
-    // Rule to allow reading question papers
-    // Anyone can read files from the 'question-papers' folder.
+    // Allow any authenticated user to read question papers
     match /question-papers/{paperName} {
-      allow read;
+      allow read: if request.auth != null;
     }
 
-    // Rule to allow users to upload their own submissions
-    // A user can only write to a path that contains their own UID.
-    match /submissions/{examId}/{userId}/{fileName} {
-      allow write: if request.auth != null && request.auth.uid == userId;
+    // Allow a user to upload submissions only to their own directory
+    match /submissions/{examId}/{uid}/{fileName} {
+      allow write: if request.auth != null && request.auth.uid == uid;
     }
   }
 }
