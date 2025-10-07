@@ -37,62 +37,66 @@ type UploadSlot = 'omr' | 'answer' | 'attendanceA' | 'attendanceB';
 const BarcodeScannerComponent = ({ onScanSuccess, onScanError }: { onScanSuccess: (data: string) => void; onScanError: (error: string) => void; }) => {
     const videoRef = useRef<HTMLVideoElement>(null);
     const [hasPermission, setHasPermission] = useState<boolean | null>(null);
+    const codeReader = useMemo(() => new BrowserMultiFormatReader(), []);
 
     useEffect(() => {
-        const codeReader = new BrowserMultiFormatReader();
-        let selectedDeviceId: string | undefined;
+        let stream: MediaStream | null = null;
+        let isMounted = true;
 
-        const startScanning = (deviceId: string) => {
-            codeReader.decodeFromVideoDevice(deviceId, videoRef.current!, (result, err) => {
-                if (result) {
-                    onScanSuccess(result.getText());
-                    codeReader.reset();
-                }
-                if (err && !(err instanceof NotFoundException)) {
-                    console.error('Scan error:', err);
-                    onScanError('Error during scanning.');
-                    codeReader.reset();
-                }
-            }).catch(err => {
-                console.error('Video device decode error:', err);
-                onScanError('Failed to start scanner from video device.');
-            });
-        };
+        const startScanner = async () => {
+            if (!isMounted) return;
 
-        navigator.mediaDevices.getUserMedia({ video: true })
-            .then(() => {
+            try {
+                // 1. Get camera permissions and stream
+                stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'environment' } });
+                if (!isMounted) {
+                    stream.getTracks().forEach(track => track.stop());
+                    return;
+                }
+
                 setHasPermission(true);
-                codeReader.listVideoInputDevices()
-                    .then((videoInputDevices) => {
-                        if (videoInputDevices.length > 0) {
-                            // Prefer the back camera if available
-                            const rearCamera = videoInputDevices.find(device => device.label.toLowerCase().includes('back'));
-                            selectedDeviceId = rearCamera ? rearCamera.deviceId : videoInputDevices[0].deviceId;
-                            if (videoRef.current) {
-                                startScanning(selectedDeviceId);
-                            }
-                        } else {
-                            onScanError("No video input devices found.");
-                        }
-                    })
-                    .catch((err) => {
-                        console.error('List devices error:', err);
-                        onScanError("Could not list video devices.");
-                    });
-            })
-            .catch(() => {
-                setHasPermission(false);
-                onScanError("Camera permission was denied.");
-            });
 
-        return () => {
-            codeReader.reset();
+                if (videoRef.current) {
+                    videoRef.current.srcObject = stream;
+                    // Start decoding from the video element.
+                    await codeReader.decodeFromVideoElement(videoRef.current, (result, err) => {
+                        if (result) {
+                            if (isMounted) {
+                                onScanSuccess(result.getText());
+                            }
+                        }
+                        if (err && !(err instanceof NotFoundException)) {
+                            // We don't want to show an error for every frame that doesn't have a barcode.
+                            // The scanner is continuously trying. We only log more critical errors.
+                            console.error('Barcode scan error:', err);
+                        }
+                    });
+                }
+
+            } catch (err) {
+                if (isMounted) {
+                    console.error('Camera access error:', err);
+                    setHasPermission(false);
+                    onScanError('Camera permission was denied. Please allow camera access in your browser settings.');
+                }
+            }
         };
-    }, [onScanSuccess, onScanError]);
+
+        startScanner();
+
+        // Cleanup function
+        return () => {
+            isMounted = false;
+            codeReader.reset();
+            if (stream) {
+                stream.getTracks().forEach(track => track.stop());
+            }
+        };
+    }, [codeReader, onScanSuccess, onScanError]);
 
     if (hasPermission === null) {
         return (
-            <div className="aspect-square w-full bg-slate-900 flex flex-col items-center justify-center text-white">
+            <div className="aspect-video w-full bg-slate-900 flex flex-col items-center justify-center text-white">
                 <Loader2 className="h-8 w-8 animate-spin mb-4 text-primary" />
                 <p className="font-semibold">Requesting Camera Access...</p>
             </div>
@@ -101,7 +105,7 @@ const BarcodeScannerComponent = ({ onScanSuccess, onScanError }: { onScanSuccess
 
     if (hasPermission === false) {
         return (
-            <div className="aspect-square w-full bg-slate-900 flex flex-col items-center justify-center text-white p-4 text-center">
+            <div className="aspect-video w-full bg-slate-900 flex flex-col items-center justify-center text-white p-4 text-center">
                 <XCircle className="h-8 w-8 mb-4 text-destructive" />
                 <p className="font-semibold">Camera Access Denied</p>
                 <p className="text-sm text-slate-300">Please enable camera permissions in your browser settings to use the scanner.</p>
@@ -110,8 +114,8 @@ const BarcodeScannerComponent = ({ onScanSuccess, onScanError }: { onScanSuccess
     }
 
     return (
-        <div className="aspect-square w-full bg-slate-900 relative flex items-center justify-center overflow-hidden">
-            <video ref={videoRef} className="w-full h-full object-cover" />
+        <div className="aspect-video w-full bg-slate-900 relative flex items-center justify-center overflow-hidden">
+            <video ref={videoRef} className="w-full h-full object-cover" autoPlay playsInline muted />
             <div className="absolute inset-2 border-4 border-dashed border-primary/50 rounded-lg"></div>
         </div>
     );
@@ -156,6 +160,7 @@ const UploadWorkflowCard = ({
         progress: 0,
     });
     setIsUploadDialogOpen(false);
+    setIsScannerOpen(false);
   }, []);
 
   const handleNextStep = () => {
@@ -207,7 +212,7 @@ const UploadWorkflowCard = ({
     const filePath = `submissions/${exam.id}/${studentData.uid}/${slotKey}-${uploadState.barcodeData}-${uploadState.file.name}`;
     const fileRef = ref(storage, filePath);
     
-    console.log(`Starting upload for: ${studentData.email} to path: ${filePath}`);
+    console.log(`[UPLOAD] Starting upload for: ${studentData.email} to path: ${filePath}`);
 
     const uploadTask = uploadBytesResumable(fileRef, uploadState.file);
 
@@ -215,17 +220,17 @@ const UploadWorkflowCard = ({
         (snapshot) => {
             const progress = (snapshot.bytesTransferred / snapshot.totalBytes) * 100;
             setUploadState(prev => ({...prev, progress: progress}));
-            console.log('Upload is ' + progress + '% done');
+            console.log('[UPLOAD] Upload is ' + progress + '% done');
         },
         (error) => {
-            console.error("File upload error:", error);
-            const errorMessage = "Upload failed. You may not have permission or there was a network error. Please try again.";
+            console.error("[UPLOAD] Firebase Storage Error:", error);
+            const errorMessage = `Upload failed: ${error.code}. Check storage rules and file path.`;
             setUploadState(prev => ({...prev, isUploading: false, error: errorMessage, step: 'upload' }));
             toast({ variant: "destructive", title: "Upload Failed", description: errorMessage });
         },
         () => {
             getDownloadURL(uploadTask.snapshot.ref).then((downloadURL) => {
-                console.log('File available at', downloadURL);
+                console.log('[UPLOAD] File available at', downloadURL);
                 setUploadState(prev => ({ ...prev, isUploading: false, progress: 100, step: 'success' }));
                 toast({ title: "Upload Successful!", description: `${uploadState.file?.name} submitted.` });
             });
@@ -382,7 +387,7 @@ const UploadWorkflowCard = ({
       </DialogContent>
     </Dialog>
      <Dialog open={isScannerOpen} onOpenChange={setIsScannerOpen}>
-        <DialogContent className="sm:max-w-xs p-0 overflow-hidden">
+        <DialogContent className="sm:max-w-md p-0 overflow-hidden">
             <BarcodeScannerComponent onScanSuccess={handleScanSuccess} onScanError={handleScanError}/>
         </DialogContent>
     </Dialog>
@@ -508,10 +513,9 @@ export function ExamRoom({ exam }: { exam: Exam }) {
 
     try {
         const paperRef = ref(storage, `question-papers/${exam.id}.pdf`);
-        console.log("Attempting to download paper from:", paperRef.fullPath);
+        console.log("[DOWNLOAD] Attempting to download paper from:", paperRef.fullPath);
         const url = await getDownloadURL(paperRef);
         
-        // This opens the PDF in a new tab. Users can save from there.
         window.open(url, '_blank');
 
         toast({
@@ -520,14 +524,10 @@ export function ExamRoom({ exam }: { exam: Exam }) {
         });
 
     } catch (error: any) {
-        console.error("Download error:", error);
-        let description = "Could not download the question paper. Please try again later.";
+        console.error("[DOWNLOAD] Firebase Storage Error:", error);
+        let description = `Download failed: ${error.code}. Check storage rules and file path.`;
         if (error.code === 'storage/object-not-found') {
-            description = `The question paper for this exam (${exam.id}.pdf) has not been uploaded.`;
-            console.error(`File not found: question-papers/${exam.id}.pdf`);
-        } else if (error.code === 'storage/unauthorized') {
-            description = "You do not have permission to download this file. Please check storage rules.";
-            console.error("Firebase Storage: Unauthorized access.");
+            description = `The question paper for this exam (${exam.id}.pdf) has not been uploaded yet.`;
         }
         toast({
             variant: "destructive",
