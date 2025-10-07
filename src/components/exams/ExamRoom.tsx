@@ -18,91 +18,102 @@ import { Progress } from '../ui/progress';
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, DialogTrigger } from '../ui/dialog';
 import { Alert, AlertTitle, AlertDescription } from '../ui/alert';
 import { format, toDate } from 'date-fns';
-
-type ExamStatus = 'Pending' | 'AttendanceOpen' | 'ExamOngoing' | 'Finished' | 'Trial';
-type UploadSlot = 'omr' | 'answer' | 'attendanceA' | 'attendanceB';
-type UploadStep = 'confirm' | 'scan' | 'upload' | 'success';
+import jsQR from 'jsqr';
 
 
-interface UploadState {
-  step: UploadStep;
-  barcodeData: string | null;
-  file: File | null;
-  isUploading: boolean;
-  progress: number;
-  error?: string;
-}
-
-const BarcodeScanner = ({ 
-  open, 
-  onOpenChange,
+const BarcodeScannerComponent = ({ 
   onScanSuccess
 }: { 
-  open: boolean; 
-  onOpenChange: (open: boolean) => void;
   onScanSuccess: (data: string) => void;
 }) => {
-  const { toast } = useToast();
   const videoRef = useRef<HTMLVideoElement>(null);
+  const canvasRef = useRef<HTMLCanvasElement>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [isScanning, setIsScanning] = useState(true);
 
   useEffect(() => {
     let stream: MediaStream | null = null;
-    let timer: NodeJS.Timeout;
+    let intervalId: NodeJS.Timeout | null = null;
 
-    if (open) {
-      const enableCamera = async () => {
-        try {
-          stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'environment' } });
-          if (videoRef.current) {
-            videoRef.current.srcObject = stream;
-            videoRef.current.play();
-          }
-          // Simulate scanning after 2.5s
-          timer = setTimeout(() => {
-            const simulatedBarcode = `BRC-SIM-${Date.now()}`;
-            onScanSuccess(simulatedBarcode);
-            onOpenChange(false); // Close the dialog on success
-          }, 2500);
-
-        } catch (err) {
-            console.error("Camera error:", err);
-            toast({
-                variant: 'destructive',
-                title: 'Camera Access Denied',
-                description: 'Please enable camera permissions to use the scanner.',
-            });
-            onOpenChange(false);
-        }
-      };
-      enableCamera();
-    }
-    
-    return () => {
-        // Cleanup function
-        clearTimeout(timer);
-        if (stream) {
-            stream.getTracks().forEach(track => track.stop());
-        }
+    const startScanner = async () => {
+      try {
+        stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'environment' } });
         if (videoRef.current) {
-          videoRef.current.srcObject = null;
+          videoRef.current.srcObject = stream;
+          videoRef.current.setAttribute('playsinline', 'true'); // Required for iOS
+          videoRef.current.play();
         }
-    }
-  }, [open, onOpenChange, onScanSuccess, toast]);
+
+        intervalId = setInterval(tick, 200); // Check for QR code every 200ms
+        
+      } catch (err) {
+        console.error("Camera error:", err);
+        setError('Camera access denied. Please enable camera permissions in your browser settings.');
+        setIsScanning(false);
+      }
+    };
+
+    const tick = () => {
+      if (!isScanning) return;
+
+      if (videoRef.current && videoRef.current.readyState === videoRef.current.HAVE_ENOUGH_DATA) {
+        if (canvasRef.current) {
+          const canvas = canvasRef.current;
+          const video = videoRef.current;
+          const ctx = canvas.getContext('2d');
+          
+          if (ctx) {
+            canvas.height = video.videoHeight;
+            canvas.width = video.videoWidth;
+            ctx.drawImage(video, 0, 0, canvas.width, canvas.height);
+            
+            const imageData = ctx.getImageData(0, 0, canvas.width, canvas.height);
+            const code = jsQR(imageData.data, imageData.width, imageData.height, {
+              inversionAttempts: "dontInvert",
+            });
+
+            if (code) {
+              setIsScanning(false); // Stop scanning on success
+              onScanSuccess(code.data);
+            }
+          }
+        }
+      }
+    };
+
+    startScanner();
+
+    return () => {
+      // Cleanup function
+      if (intervalId) {
+        clearInterval(intervalId);
+      }
+      if (stream) {
+        stream.getTracks().forEach(track => track.stop());
+      }
+    };
+  }, [onScanSuccess, isScanning]);
 
   return (
-     <Dialog open={open} onOpenChange={onOpenChange}>
-        <DialogContent className="sm:max-w-xs p-0 overflow-hidden">
-            <div className="aspect-square w-full bg-slate-900 relative flex items-center justify-center overflow-hidden">
-               <video ref={videoRef} className="w-full h-full object-cover" autoPlay playsInline muted></video>
-               <div className="absolute inset-2 border-4 border-dashed border-primary/50 rounded-lg"></div>
-               <div className="absolute inset-0 bg-black/50 flex flex-col items-center justify-center text-white">
-                    <Loader2 className="h-8 w-8 animate-spin mb-4 text-primary"/>
-                    <p className="font-semibold">Detecting Barcode</p>
-                    <p className="text-sm text-slate-300">Hold steady...</p>
-               </div>
+    <div className="aspect-square w-full bg-slate-900 relative flex items-center justify-center overflow-hidden">
+        <video ref={videoRef} className="w-full h-full object-cover" autoPlay playsInline muted></video>
+        <canvas ref={canvasRef} style={{ display: 'none' }} />
+        <div className="absolute inset-2 border-4 border-dashed border-primary/50 rounded-lg"></div>
+        {isScanning && (
+            <div className="absolute inset-0 bg-black/50 flex flex-col items-center justify-center text-white">
+                <Loader2 className="h-8 w-8 animate-spin mb-4 text-primary"/>
+                <p className="font-semibold">Searching for Barcode</p>
+                <p className="text-sm text-slate-300">Align barcode within the frame...</p>
             </div>
-        </DialogContent>
-    </Dialog>
+        )}
+        {error && (
+            <div className="absolute inset-0 bg-black/80 flex flex-col items-center justify-center text-white p-4 text-center">
+                <AlertTriangle className="h-8 w-8 mb-4 text-destructive"/>
+                <p className="font-semibold">Scanner Error</p>
+                <p className="text-sm text-slate-300">{error}</p>
+            </div>
+        )}
+    </div>
   );
 };
 
@@ -159,7 +170,8 @@ const UploadWorkflowCard = ({
   
   const handleScanSuccess = (data: string) => {
     setUploadState(prev => ({ ...prev, barcodeData: data, step: 'upload' }));
-    toast({ title: "Barcode Scanned!", description: "You can now select your file."});
+    toast({ title: "Barcode Scanned!", description: `Data: ${data}`});
+    setIsScannerOpen(false);
   };
 
   const handleFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -311,7 +323,7 @@ const UploadWorkflowCard = ({
                     <div className="flex items-center justify-between gap-2 text-green-600">
                         <div className="flex items-center gap-2">
                             <CheckCircle className="h-5 w-5"/>
-                            <p className="font-mono text-sm">Scan Successful</p>
+                            <p className="font-mono text-sm truncate">Scanned: {uploadState.barcodeData}</p>
                         </div>
                         <Button variant="ghost" size="icon" className="h-6 w-6 text-muted-foreground" onClick={() => setUploadState(p => ({...p, barcodeData: null}))} disabled={uploadState.isUploading}>
                             <XCircle className="h-4 w-4" />
@@ -364,7 +376,11 @@ const UploadWorkflowCard = ({
         )}
       </DialogContent>
     </Dialog>
-    <BarcodeScanner open={isScannerOpen} onOpenChange={setIsScannerOpen} onScanSuccess={handleScanSuccess} />
+     <Dialog open={isScannerOpen} onOpenChange={setIsScannerOpen}>
+        <DialogContent className="sm:max-w-xs p-0 overflow-hidden">
+            <BarcodeScannerComponent onScanSuccess={handleScanSuccess}/>
+        </DialogContent>
+    </Dialog>
     </>
   );
 };
@@ -694,3 +710,5 @@ export function ExamRoom({ exam }: { exam: Exam }) {
     </div>
   );
 }
+
+    
