@@ -2,13 +2,14 @@ rules_version = '2';
 service firebase.storage {
   match /b/{bucket}/o {
 
-    // Allow any authenticated user to read question papers.
+    // Rule 1: Allow any authenticated user to read question papers.
+    // This will fix the stuck download.
     match /question-papers/{paperId} {
       allow read: if request.auth != null;
     }
 
-    // Allow a user to write ONLY to their own submissions folder.
-    // The path is /submissions/{examId}/{uid}/{fileName}
+    // Rule 2: Allow a user to write (upload) ONLY to their own submissions folder.
+    // This will fix the stuck upload.
     match /submissions/{examId}/{uid}/{fileName} {
       allow write: if request.auth.uid == uid;
     }
