@@ -1,7 +1,7 @@
 
 'use client';
 
-import React, { useEffect, useState, useMemo, useCallback } from 'react';
+import React, { useEffect, useState, useMemo, useCallback, useRef } from 'react';
 import { useAuth } from '@/hooks/useAuth';
 import { Exam } from '@/lib/types';
 import { storage } from '@/lib/firebase';
@@ -18,7 +18,7 @@ import { Progress } from '../ui/progress';
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, DialogTrigger } from '../ui/dialog';
 import { Alert, AlertTitle, AlertDescription } from '../ui/alert';
 import { format, toDate } from 'date-fns';
-import { BarcodeScanner } from 'react-zxing';
+import { BrowserMultiFormatReader, NotFoundException } from '@zxing/library';
 
 // Types for better state management
 type UploadState = {
@@ -34,56 +34,87 @@ type ExamStatus = 'Pending' | 'ExamOngoing' | 'Finished' | 'Trial';
 
 type UploadSlot = 'omr' | 'answer' | 'attendanceA' | 'attendanceB';
 
-const BarcodeScannerComponent = ({ onScanSuccess }: { onScanSuccess: (data: string) => void; }) => {
-  const [hasPermission, setHasPermission] = useState<boolean | null>(null);
+const BarcodeScannerComponent = ({ onScanSuccess, onScanError }: { onScanSuccess: (data: string) => void; onScanError: (error: string) => void; }) => {
+    const videoRef = useRef<HTMLVideoElement>(null);
+    const [hasPermission, setHasPermission] = useState<boolean | null>(null);
 
-  useEffect(() => {
-    const checkPermission = async () => {
-      try {
-        const stream = await navigator.mediaDevices.getUserMedia({ video: true });
-        stream.getTracks().forEach(track => track.stop());
-        setHasPermission(true);
-      } catch (err) {
-        setHasPermission(false);
-      }
-    };
-    checkPermission();
-  }, []);
+    useEffect(() => {
+        const codeReader = new BrowserMultiFormatReader();
+        let selectedDeviceId: string | undefined;
 
-  if (hasPermission === null) {
+        const startScanning = (deviceId: string) => {
+            codeReader.decodeFromVideoDevice(deviceId, videoRef.current!, (result, err) => {
+                if (result) {
+                    onScanSuccess(result.getText());
+                    codeReader.reset();
+                }
+                if (err && !(err instanceof NotFoundException)) {
+                    console.error('Scan error:', err);
+                    onScanError('Error during scanning.');
+                    codeReader.reset();
+                }
+            }).catch(err => {
+                console.error('Video device decode error:', err);
+                onScanError('Failed to start scanner from video device.');
+            });
+        };
+
+        navigator.mediaDevices.getUserMedia({ video: true })
+            .then(() => {
+                setHasPermission(true);
+                codeReader.listVideoInputDevices()
+                    .then((videoInputDevices) => {
+                        if (videoInputDevices.length > 0) {
+                            // Prefer the back camera if available
+                            const rearCamera = videoInputDevices.find(device => device.label.toLowerCase().includes('back'));
+                            selectedDeviceId = rearCamera ? rearCamera.deviceId : videoInputDevices[0].deviceId;
+                            if (videoRef.current) {
+                                startScanning(selectedDeviceId);
+                            }
+                        } else {
+                            onScanError("No video input devices found.");
+                        }
+                    })
+                    .catch((err) => {
+                        console.error('List devices error:', err);
+                        onScanError("Could not list video devices.");
+                    });
+            })
+            .catch(() => {
+                setHasPermission(false);
+                onScanError("Camera permission was denied.");
+            });
+
+        return () => {
+            codeReader.reset();
+        };
+    }, [onScanSuccess, onScanError]);
+
+    if (hasPermission === null) {
+        return (
+            <div className="aspect-square w-full bg-slate-900 flex flex-col items-center justify-center text-white">
+                <Loader2 className="h-8 w-8 animate-spin mb-4 text-primary" />
+                <p className="font-semibold">Requesting Camera Access...</p>
+            </div>
+        );
+    }
+
+    if (hasPermission === false) {
+        return (
+            <div className="aspect-square w-full bg-slate-900 flex flex-col items-center justify-center text-white p-4 text-center">
+                <XCircle className="h-8 w-8 mb-4 text-destructive" />
+                <p className="font-semibold">Camera Access Denied</p>
+                <p className="text-sm text-slate-300">Please enable camera permissions in your browser settings to use the scanner.</p>
+            </div>
+        );
+    }
+
     return (
-      <div className="aspect-square w-full bg-slate-900 flex flex-col items-center justify-center text-white">
-          <Loader2 className="h-8 w-8 animate-spin mb-4 text-primary"/>
-          <p className="font-semibold">Requesting Camera Access...</p>
-      </div>
+        <div className="aspect-square w-full bg-slate-900 relative flex items-center justify-center overflow-hidden">
+            <video ref={videoRef} className="w-full h-full object-cover" />
+            <div className="absolute inset-2 border-4 border-dashed border-primary/50 rounded-lg"></div>
+        </div>
     );
-  }
-  
-  if (hasPermission === false) {
-    return (
-      <div className="aspect-square w-full bg-slate-900 flex flex-col items-center justify-center text-white p-4 text-center">
-          <XCircle className="h-8 w-8 mb-4 text-destructive"/>
-          <p className="font-semibold">Camera Access Denied</p>
-          <p className="text-sm text-slate-300">Please enable camera permissions in your browser settings to use the scanner.</p>
-      </div>
-    );
-  }
-
-  return (
-      <div className="aspect-square w-full bg-slate-900 relative flex items-center justify-center overflow-hidden">
-          <BarcodeScanner
-              onResult={(result) => {
-                  if (result) {
-                      onScanSuccess(result.getText());
-                  }
-              }}
-              onError={(error) => {
-                  console.error(error);
-              }}
-          />
-          <div className="absolute inset-2 border-4 border-dashed border-primary/50 rounded-lg"></div>
-      </div>
-  );
 };
 
 
@@ -142,6 +173,11 @@ const UploadWorkflowCard = ({
     toast({ title: "Barcode Scanned!", description: `Data: ${data}`});
     setIsScannerOpen(false);
   };
+  
+  const handleScanError = (error: string) => {
+    toast({ variant: "destructive", title: "Scanner Error", description: error });
+    setIsScannerOpen(false);
+  }
 
   const handleFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0] || null;
@@ -347,7 +383,7 @@ const UploadWorkflowCard = ({
     </Dialog>
      <Dialog open={isScannerOpen} onOpenChange={setIsScannerOpen}>
         <DialogContent className="sm:max-w-xs p-0 overflow-hidden">
-            <BarcodeScannerComponent onScanSuccess={handleScanSuccess}/>
+            <BarcodeScannerComponent onScanSuccess={handleScanSuccess} onScanError={handleScanError}/>
         </DialogContent>
     </Dialog>
     </>
