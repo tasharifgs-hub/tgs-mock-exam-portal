@@ -1,5 +1,4 @@
 
-
 'use client';
 
 import React, { useEffect, useState, useMemo, useCallback, useRef } from 'react';
@@ -35,7 +34,7 @@ type ExamStatus = 'Pending' | 'ExamOngoing' | 'Finished' | 'Trial';
 
 type UploadSlot = 'omr' | 'answer' | 'attendanceA' | 'attendanceB';
 
-const BarcodeScannerComponent = ({ onScanSuccess, onScanError }: { onScanSuccess: (data: string) => void; onScanError: (error: string) => void; }) => {
+const BarcodeScannerComponent = ({ isOpen, onScanSuccess, onScanError }: { isOpen: boolean; onScanSuccess: (data: string) => void; onScanError: (error: string) => void; }) => {
     const videoRef = useRef<HTMLVideoElement>(null);
     const [hasPermission, setHasPermission] = useState<boolean | null>(null);
     const codeReader = useMemo(() => new BrowserMultiFormatReader(), []);
@@ -43,6 +42,20 @@ const BarcodeScannerComponent = ({ onScanSuccess, onScanError }: { onScanSuccess
     useEffect(() => {
         let stream: MediaStream | null = null;
         let isMounted = true;
+        
+        const cleanup = () => {
+             isMounted = false;
+             codeReader.reset();
+             if (stream) {
+                 stream.getTracks().forEach(track => track.stop());
+             }
+        }
+
+        if (!isOpen) {
+            cleanup();
+            return;
+        }
+
 
         const startScanner = async () => {
             if (!isMounted) return;
@@ -64,6 +77,7 @@ const BarcodeScannerComponent = ({ onScanSuccess, onScanError }: { onScanSuccess
                         if (result) {
                             if (isMounted) {
                                 onScanSuccess(result.getText());
+                                cleanup();
                             }
                         }
                         if (err && !(err instanceof NotFoundException)) {
@@ -86,14 +100,8 @@ const BarcodeScannerComponent = ({ onScanSuccess, onScanError }: { onScanSuccess
         startScanner();
 
         // Cleanup function
-        return () => {
-            isMounted = false;
-            codeReader.reset();
-            if (stream) {
-                stream.getTracks().forEach(track => track.stop());
-            }
-        };
-    }, [codeReader, onScanSuccess, onScanError]);
+        return cleanup;
+    }, [isOpen, codeReader, onScanSuccess, onScanError]);
 
     if (hasPermission === null) {
         return (
@@ -395,7 +403,7 @@ const UploadWorkflowCard = ({
                   Position the barcode from your sheet inside the frame. The scan will happen automatically.
                 </DialogDescription>
             </DialogHeader>
-            <BarcodeScannerComponent onScanSuccess={handleScanSuccess} onScanError={handleScanError}/>
+            <BarcodeScannerComponent isOpen={isScannerOpen} onScanSuccess={handleScanSuccess} onScanError={handleScanError}/>
         </DialogContent>
     </Dialog>
     </>
@@ -722,6 +730,3 @@ export function ExamRoom({ exam }: { exam: Exam }) {
     </div>
   );
 }
-
-    
-    
