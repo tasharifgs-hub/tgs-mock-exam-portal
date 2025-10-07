@@ -40,13 +40,16 @@ const BarcodeScannerComponent = ({ onScanSuccess, onScanError, isOpen }: { onSca
     const [hasPermission, setHasPermission] = useState<boolean | null>(null);
 
     const cleanup = useCallback(() => {
-        controlsRef.current.controls?.stop();
-        controlsRef.current.stream?.getTracks().forEach(track => track.stop());
+        if (controlsRef.current.controls) {
+            controlsRef.current.controls.stop();
+        }
+        if (controlsRef.current.stream) {
+            controlsRef.current.stream.getTracks().forEach(track => track.stop());
+        }
         if (videoRef.current) {
             videoRef.current.srcObject = null;
         }
-        controlsRef.current.stream = undefined;
-        controlsRef.current.controls = undefined;
+        controlsRef.current = {};
     }, []);
 
     useEffect(() => {
@@ -55,6 +58,7 @@ const BarcodeScannerComponent = ({ onScanSuccess, onScanError, isOpen }: { onSca
             controlsRef.current.reader = codeReader;
 
             const startScanner = async () => {
+                setHasPermission(null);
                 try {
                     const stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'environment' } });
                     setHasPermission(true);
@@ -65,7 +69,8 @@ const BarcodeScannerComponent = ({ onScanSuccess, onScanError, isOpen }: { onSca
                         const controls = await codeReader.decodeFromStream(stream, videoRef.current, (result, error) => {
                             if (result) {
                                 onScanSuccess(result.getText());
-                                cleanup(); // Force cleanup on success
+                                // Full cleanup on success to ensure camera stops
+                                cleanup();
                             }
                             if (error && error.name !== 'NotFoundException') {
                                 onScanError(error.message);
@@ -245,17 +250,18 @@ const UploadWorkflowCard = ({
           setIsUploadDialogOpen(true);
         }
     }}>
-      <Card className={(isDisabled && !isFinalStep) ? 'bg-muted/50' : ''}>
+      <Card className={(isDisabled && !isFinalStep) ? 'bg-muted/50' : 'flex flex-col'}>
         <CardHeader>
           <div className="flex justify-between items-start">
             <div>
               <CardTitle className="text-lg">{title}</CardTitle>
               <CardDescription>{description}</CardDescription>
+              <p className="text-sm font-medium text-destructive">Max Size: {maxSizeMB}MB</p>
             </div>
              { isFinalStep ? <CheckCircle className="h-5 w-5 text-green-600"/> : <div className={`h-2 w-2 rounded-full ${isDisabled ? 'bg-gray-400' : 'bg-green-500 animate-pulse'}`}/>}
           </div>
         </CardHeader>
-        <CardContent>
+        <CardContent className="flex-grow">
             {isFinalStep && (
                 <div className="flex flex-col items-center justify-center text-center space-y-2 h-full">
                     <FileCheck2 className="h-12 w-12 text-green-600" />
