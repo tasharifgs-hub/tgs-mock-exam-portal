@@ -18,7 +18,7 @@ import { Progress } from '../ui/progress';
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, DialogTrigger } from '../ui/dialog';
 import { Alert, AlertTitle, AlertDescription } from '../ui/alert';
 import { format, toDate } from 'date-fns';
-import { BrowserMultiFormatReader, NotFoundException } from '@zxing/library';
+import { BarcodeScanner } from 'react-zxing';
 
 // Types for better state management
 type UploadState = {
@@ -34,101 +34,20 @@ type ExamStatus = 'Pending' | 'ExamOngoing' | 'Finished' | 'Trial';
 
 type UploadSlot = 'omr' | 'answer' | 'attendanceA' | 'attendanceB';
 
-const BarcodeScannerComponent = ({ isOpen, onScanSuccess, onScanError }: { isOpen: boolean; onScanSuccess: (data: string) => void; onScanError: (error: string) => void; }) => {
-    const videoRef = useRef<HTMLVideoElement>(null);
-    const [hasPermission, setHasPermission] = useState<boolean | null>(null);
-    const codeReader = useMemo(() => new BrowserMultiFormatReader(), []);
-    const controlsRef = useRef<{ stream: MediaStream | null }>({ stream: null });
-
-
-    useEffect(() => {
-        let isMounted = true;
-        
-        const cleanup = () => {
-             isMounted = false;
-             codeReader.reset();
-             if (controlsRef.current.stream) {
-                controlsRef.current.stream.getTracks().forEach(track => track.stop());
-                controlsRef.current.stream = null;
-             }
-        }
-
-        if (!isOpen) {
-            cleanup();
-            return;
-        }
-
-
-        const startScanner = async () => {
-            if (!isMounted) return;
-
-            try {
-                // 1. Get camera permissions and stream
-                const stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'environment' } });
-                controlsRef.current.stream = stream;
-
-                if (!isMounted) {
-                    cleanup();
-                    return;
-                }
-
-                setHasPermission(true);
-
-                if (videoRef.current) {
-                    videoRef.current.srcObject = stream;
-                    // Start decoding from the video element.
-                    await codeReader.decodeFromVideoElement(videoRef.current, (result, err) => {
-                        if (result) {
-                            if (isMounted) {
-                                onScanSuccess(result.getText());
-                                cleanup();
-                            }
-                        }
-                        if (err && !(err instanceof NotFoundException)) {
-                            // We don't want to show an error for every frame that doesn't have a barcode.
-                            // The scanner is continuously trying. We only log more critical errors.
-                            console.error('Barcode scan error:', err);
-                        }
-                    });
-                }
-
-            } catch (err) {
-                if (isMounted) {
-                    console.error('Camera access error:', err);
-                    setHasPermission(false);
-                    onScanError('Camera permission was denied. Please allow camera access in your browser settings.');
-                }
-            }
-        };
-
-        startScanner();
-
-        // Cleanup function
-        return cleanup;
-    }, [isOpen, codeReader, onScanSuccess, onScanError]);
-
-    if (hasPermission === null) {
-        return (
-            <div className="aspect-video w-full bg-slate-900 flex flex-col items-center justify-center text-white">
-                <Loader2 className="h-8 w-8 animate-spin mb-4 text-primary" />
-                <p className="font-semibold">Requesting Camera Access...</p>
-            </div>
-        );
-    }
-
-    if (hasPermission === false) {
-        return (
-            <div className="aspect-video w-full bg-slate-900 flex flex-col items-center justify-center text-white p-4 text-center">
-                <XCircle className="h-8 w-8 mb-4 text-destructive" />
-                <p className="font-semibold">Camera Access Denied</p>
-                <p className="text-sm text-slate-300">Please enable camera permissions in your browser settings to use the scanner.</p>
-            </div>
-        );
-    }
-
+const BarcodeScannerComponent = ({ onScanSuccess, onScanError }: { onScanSuccess: (data: string) => void; onScanError: (error: string) => void; }) => {
     return (
         <div className="aspect-video w-full bg-slate-900 relative flex items-center justify-center overflow-hidden">
-            <video ref={videoRef} className="w-full h-full object-cover" autoPlay playsInline muted />
+            <BarcodeScanner
+                onResult={(result) => {
+                    onScanSuccess(result.getText());
+                }}
+                onError={(error) => {
+                    // Don't spam errors for not found, only for actual errors
+                    if (error.name !== 'NotFoundException') {
+                        onScanError(error.message);
+                    }
+                }}
+            />
             <div className="absolute inset-2 border-4 border-dashed border-primary/50 rounded-lg"></div>
         </div>
     );
@@ -407,7 +326,12 @@ const UploadWorkflowCard = ({
                   Position the barcode from your sheet inside the frame. The scan will happen automatically.
                 </DialogDescription>
             </DialogHeader>
-            <BarcodeScannerComponent isOpen={isScannerOpen} onScanSuccess={handleScanSuccess} onScanError={handleScanError}/>
+            {isScannerOpen && (
+                <BarcodeScannerComponent 
+                    onScanSuccess={handleScanSuccess} 
+                    onScanError={handleScanError}
+                />
+            )}
         </DialogContent>
     </Dialog>
     </>
