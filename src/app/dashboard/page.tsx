@@ -8,23 +8,21 @@ import { ArrowRight, BookOpen, ClipboardCheck, UserCheck, TestTube, CheckCircle 
 import { examSchedule, compulsorySubjects } from '@/lib/mock-data';
 
 export default function DashboardPage() {
-  const { studentData, subjects } = useAuth();
+  const { studentData, subjects, hasChosenOptionalSubjects } = useAuth();
 
   const upcomingExams = examSchedule
     .filter(exam => subjects.includes(exam.subject))
     .filter(exam => new Date(exam.date) > new Date())
     .sort((a, b) => new Date(a.date).getTime() - new Date(b.date).getTime());
 
-  const hasSelectedSubjects = subjects.length > compulsorySubjects.length;
-
   const features = [
     {
-      title: hasSelectedSubjects ? 'Subjects Selected' : 'Select Subjects',
-      description: hasSelectedSubjects ? 'You have confirmed your optional subjects.' : 'Choose your optional subjects for the exams.',
+      title: hasChosenOptionalSubjects ? 'Subjects Selected' : 'Select Subjects',
+      description: hasChosenOptionalSubjects ? 'You have confirmed your optional subjects.' : 'Choose your optional subjects for the exams.',
       href: '/dashboard/subjects',
-      icon: hasSelectedSubjects ? CheckCircle : BookOpen,
-      cta: hasSelectedSubjects ? 'View Selection' : 'Choose Subjects',
-      completed: hasSelectedSubjects,
+      icon: hasChosenOptionalSubjects ? CheckCircle : BookOpen,
+      cta: hasChosenOptionalSubjects ? 'View Selection' : 'Choose Subjects',
+      completed: hasChosenOptionalSubjects,
     },
     {
       title: 'View Exams',

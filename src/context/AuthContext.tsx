@@ -30,6 +30,7 @@ interface AuthContextType {
   isVerified: boolean;
   isLoading: boolean;
   subjects: string[];
+  hasChosenOptionalSubjects: boolean;
   login: () => Promise<void>;
   logout: () => Promise<void>;
   verifyStudent: (studentData: Omit<VerifiedStudent, 'subjects' | 'email' | 'uid' | 'hasCompletedTrial' | 'attendance'>) => Promise<void>;
@@ -48,9 +49,11 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
   const isAuthenticated = !!user;
   const isVerified = !!studentData;
 
-  // The base subjects are what's stored in the DB, or the defaults.
   const baseSubjects = studentData?.subjects || defaultCompulsory;
   
+  // This is the accurate check for whether the user has selected their optional subjects.
+  const hasChosenOptionalSubjects = (studentData?.subjects.length ?? 0) > defaultCompulsory.length;
+
   // For testing, we ensure the "TEST" subject is always present in the list of subjects used by the app.
   const testExam = examSchedule.find(e => e.id === 'test-999');
   const subjects = (testExam && !baseSubjects.includes(testExam.subject)) 
@@ -170,6 +173,7 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
         isVerified,
         isLoading,
         subjects,
+        hasChosenOptionalSubjects,
         login,
         logout,
         verifyStudent,
