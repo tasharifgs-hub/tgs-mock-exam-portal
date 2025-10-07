@@ -1,7 +1,7 @@
 
 'use client';
 
-import React, { useEffect, useState, useMemo, useCallback, useRef } from 'react';
+import React, { useEffect, useState, useMemo, useCallback } from 'react';
 import { useAuth } from '@/hooks/useAuth';
 import { Exam } from '@/lib/types';
 import { storage } from '@/lib/firebase';
@@ -13,107 +13,76 @@ import { Badge } from '../ui/badge';
 import Countdown from './Countdown';
 import { Input } from '../ui/input';
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle, AlertDialogTrigger } from '../ui/alert-dialog';
-import { CheckCircle, Clock, FileDown, Loader2, Paperclip, Upload, UserRoundCheck, XCircle, Camera, ScanLine, FileCheck2, QrCode } from 'lucide-react';
+import { CheckCircle, Clock, FileDown, Loader2, Paperclip, Upload, UserRoundCheck, XCircle, FileCheck2, QrCode } from 'lucide-react';
 import { Progress } from '../ui/progress';
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, DialogTrigger } from '../ui/dialog';
 import { Alert, AlertTitle, AlertDescription } from '../ui/alert';
 import { format, toDate } from 'date-fns';
-import jsQR from 'jsqr';
+import { BarcodeScanner } from 'react-zxing';
 
+// Types for better state management
+type UploadState = {
+    step: 'confirm' | 'upload' | 'success';
+    barcodeData: string | null;
+    file: File | null;
+    isUploading: boolean;
+    progress: number;
+    error?: string;
+};
 
-const BarcodeScannerComponent = ({ 
-  onScanSuccess
-}: { 
-  onScanSuccess: (data: string) => void;
-}) => {
-  const videoRef = useRef<HTMLVideoElement>(null);
-  const canvasRef = useRef<HTMLCanvasElement>(null);
-  const [error, setError] = useState<string | null>(null);
-  const [isScanning, setIsScanning] = useState(true);
+type ExamStatus = 'Pending' | 'ExamOngoing' | 'Finished' | 'Trial';
+
+type UploadSlot = 'omr' | 'answer' | 'attendanceA' | 'attendanceB';
+
+const BarcodeScannerComponent = ({ onScanSuccess }: { onScanSuccess: (data: string) => void; }) => {
+  const [hasPermission, setHasPermission] = useState<boolean | null>(null);
 
   useEffect(() => {
-    let stream: MediaStream | null = null;
-    let intervalId: NodeJS.Timeout | null = null;
-
-    const startScanner = async () => {
+    const checkPermission = async () => {
       try {
-        stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'environment' } });
-        if (videoRef.current) {
-          videoRef.current.srcObject = stream;
-          videoRef.current.setAttribute('playsinline', 'true'); // Required for iOS
-          videoRef.current.play();
-        }
-
-        intervalId = setInterval(tick, 200); // Check for QR code every 200ms
-        
-      } catch (err) {
-        console.error("Camera error:", err);
-        setError('Camera access denied. Please enable camera permissions in your browser settings.');
-        setIsScanning(false);
-      }
-    };
-
-    const tick = () => {
-      if (!isScanning) return;
-
-      if (videoRef.current && videoRef.current.readyState === videoRef.current.HAVE_ENOUGH_DATA) {
-        if (canvasRef.current) {
-          const canvas = canvasRef.current;
-          const video = videoRef.current;
-          const ctx = canvas.getContext('2d');
-          
-          if (ctx) {
-            canvas.height = video.videoHeight;
-            canvas.width = video.videoWidth;
-            ctx.drawImage(video, 0, 0, canvas.width, canvas.height);
-            
-            const imageData = ctx.getImageData(0, 0, canvas.width, canvas.height);
-            const code = jsQR(imageData.data, imageData.width, imageData.height, {
-              inversionAttempts: "dontInvert",
-            });
-
-            if (code) {
-              setIsScanning(false); // Stop scanning on success
-              onScanSuccess(code.data);
-            }
-          }
-        }
-      }
-    };
-
-    startScanner();
-
-    return () => {
-      // Cleanup function
-      if (intervalId) {
-        clearInterval(intervalId);
-      }
-      if (stream) {
+        const stream = await navigator.mediaDevices.getUserMedia({ video: true });
         stream.getTracks().forEach(track => track.stop());
+        setHasPermission(true);
+      } catch (err) {
+        setHasPermission(false);
       }
     };
-  }, [onScanSuccess, isScanning]);
+    checkPermission();
+  }, []);
+
+  if (hasPermission === null) {
+    return (
+      <div className="aspect-square w-full bg-slate-900 flex flex-col items-center justify-center text-white">
+          <Loader2 className="h-8 w-8 animate-spin mb-4 text-primary"/>
+          <p className="font-semibold">Requesting Camera Access...</p>
+      </div>
+    );
+  }
+  
+  if (hasPermission === false) {
+    return (
+      <div className="aspect-square w-full bg-slate-900 flex flex-col items-center justify-center text-white p-4 text-center">
+          <XCircle className="h-8 w-8 mb-4 text-destructive"/>
+          <p className="font-semibold">Camera Access Denied</p>
+          <p className="text-sm text-slate-300">Please enable camera permissions in your browser settings to use the scanner.</p>
+      </div>
+    );
+  }
 
   return (
-    <div className="aspect-square w-full bg-slate-900 relative flex items-center justify-center overflow-hidden">
-        <video ref={videoRef} className="w-full h-full object-cover" autoPlay playsInline muted></video>
-        <canvas ref={canvasRef} style={{ display: 'none' }} />
-        <div className="absolute inset-2 border-4 border-dashed border-primary/50 rounded-lg"></div>
-        {isScanning && (
-            <div className="absolute inset-0 bg-black/50 flex flex-col items-center justify-center text-white">
-                <Loader2 className="h-8 w-8 animate-spin mb-4 text-primary"/>
-                <p className="font-semibold">Searching for Barcode</p>
-                <p className="text-sm text-slate-300">Align barcode within the frame...</p>
-            </div>
-        )}
-        {error && (
-            <div className="absolute inset-0 bg-black/80 flex flex-col items-center justify-center text-white p-4 text-center">
-                <AlertTriangle className="h-8 w-8 mb-4 text-destructive"/>
-                <p className="font-semibold">Scanner Error</p>
-                <p className="text-sm text-slate-300">{error}</p>
-            </div>
-        )}
-    </div>
+      <div className="aspect-square w-full bg-slate-900 relative flex items-center justify-center overflow-hidden">
+          <BarcodeScanner
+              onResult={(result) => {
+                  if (result) {
+                      onScanSuccess(result.getText());
+                  }
+              }}
+              onError={(error) => {
+                  console.error(error);
+              }}
+          />
+          <div className="absolute inset-2 border-4 border-dashed border-primary/50 rounded-lg"></div>
+      </div>
   );
 };
 
@@ -710,5 +679,3 @@ export function ExamRoom({ exam }: { exam: Exam }) {
     </div>
   );
 }
-
-    
