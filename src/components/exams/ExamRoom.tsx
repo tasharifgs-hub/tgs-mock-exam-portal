@@ -1,4 +1,5 @@
 
+
 'use client';
 
 import React, { useEffect, useState, useMemo, useCallback, useRef } from 'react';
@@ -388,6 +389,12 @@ const UploadWorkflowCard = ({
     </Dialog>
      <Dialog open={isScannerOpen} onOpenChange={setIsScannerOpen}>
         <DialogContent className="sm:max-w-md p-0 overflow-hidden">
+            <DialogHeader className="p-6 pb-0">
+                <DialogTitle>Scan Barcode</DialogTitle>
+                <DialogDescription>
+                  Position the barcode from your sheet inside the frame. The scan will happen automatically.
+                </DialogDescription>
+            </DialogHeader>
             <BarcodeScannerComponent onScanSuccess={handleScanSuccess} onScanError={handleScanError}/>
         </DialogContent>
     </Dialog>
@@ -715,3 +722,6 @@ export function ExamRoom({ exam }: { exam: Exam }) {
     </div>
   );
 }
+
+    
+    
