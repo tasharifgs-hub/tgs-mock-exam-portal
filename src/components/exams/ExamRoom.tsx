@@ -40,7 +40,7 @@ const BarcodeScannerComponent = ({ onScanSuccess, onScanError, isOpen }: { onSca
     }
 
     return (
-        <div className="aspect-video w-full bg-slate-900 relative flex items-center justify-center overflow-hidden">
+        <div className="aspect-video w-full bg-slate-900 relative flex items-center justify-center overflow-hidden rounded-md">
             <BarcodeScanner
                 onResult={(result) => {
                     if (result) {
