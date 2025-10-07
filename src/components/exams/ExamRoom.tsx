@@ -1,7 +1,7 @@
 
 'use client';
 
-import React, { useEffect, useState, useMemo, useCallback, useRef } from 'react';
+import React, { useEffect, useState, useMemo, useCallback } from 'react';
 import { useAuth } from '@/hooks/useAuth';
 import { Exam } from '@/lib/types';
 import { storage } from '@/lib/firebase';
@@ -18,7 +18,7 @@ import { Progress } from '../ui/progress';
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, DialogTrigger } from '../ui/dialog';
 import { Alert, AlertTitle, AlertDescription } from '../ui/alert';
 import { format, toDate } from 'date-fns';
-import BarcodeScanner from 'react-zxing';
+import { BarcodeScanner } from 'react-zxing';
 
 // Types for better state management
 type UploadState = {
@@ -35,36 +35,8 @@ type ExamStatus = 'Pending' | 'ExamOngoing' | 'Finished' | 'Trial';
 type UploadSlot = 'omr' | 'answer' | 'attendanceA' | 'attendanceB';
 
 const BarcodeScannerComponent = ({ onScanSuccess, onScanError, isOpen }: { onScanSuccess: (data: string) => void; onScanError: (error: string) => void; isOpen: boolean }) => {
-    const [hasPermission, setHasPermission] = useState<boolean | null>(null);
-
-    useEffect(() => {
-        if (isOpen) {
-            const checkPermission = async () => {
-                try {
-                    const stream = await navigator.mediaDevices.getUserMedia({ video: true });
-                    setHasPermission(true);
-                    // Stop the tracks immediately to free up the camera for the BarcodeScanner component
-                    stream.getTracks().forEach(track => track.stop());
-                } catch (err) {
-                    setHasPermission(false);
-                    onScanError("Camera permission denied. Please enable camera access in your browser settings.");
-                }
-            };
-            checkPermission();
-        }
-    }, [isOpen, onScanError]);
-
-
     if (!isOpen) {
         return null;
-    }
-
-    if (hasPermission === null) {
-        return <div className="flex flex-col items-center justify-center p-8 text-center"><Loader2 className="h-8 w-8 animate-spin" /><p className="mt-4">Requesting camera access...</p></div>;
-    }
-
-    if (hasPermission === false) {
-        return <div className="flex flex-col items-center justify-center p-8 text-center"><CameraOff className="h-8 w-8 text-destructive" /><p className="mt-4 font-semibold">Camera Access Denied</p><p className="text-sm text-muted-foreground">Please enable camera permissions to use the scanner.</p></div>
     }
 
     return (
