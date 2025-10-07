@@ -1,3 +1,4 @@
+
 import { examSchedule } from '@/lib/mock-data';
 import { ExamRoom } from '@/components/exams/ExamRoom';
 import { notFound } from 'next/navigation';
@@ -11,7 +12,8 @@ interface ExamPageProps {
   };
 }
 
-export default function ExamPage({ params }: ExamPageProps) {
+export default async function ExamPage({ params: paramsPromise }: ExamPageProps) {
+  const params = await paramsPromise;
   const exam = examSchedule.find((e) => e.id === params.subject);
 
   if (!exam) {
