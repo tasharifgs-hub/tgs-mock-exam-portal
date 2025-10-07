@@ -18,7 +18,6 @@ import { Progress } from '../ui/progress';
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, DialogTrigger } from '../ui/dialog';
 import { Alert, AlertTitle, AlertDescription } from '../ui/alert';
 import { format, toDate } from 'date-fns';
-import jsQR from "jsqr";
 
 type ExamStatus = 'Pending' | 'AttendanceOpen' | 'ExamOngoing' | 'Finished' | 'Trial';
 type UploadSlot = 'omr' | 'answer' | 'attendanceA' | 'attendanceB';
@@ -29,113 +28,10 @@ interface UploadState {
   step: UploadStep;
   barcodeData: string | null;
   file: File | null;
-  isScanning: boolean;
   isUploading: boolean;
   progress: number;
   error?: string;
 }
-
-const BarcodeScannerComponent = ({ onScanSuccess, onScanError }: { onScanSuccess: (data: string) => void; onScanError: (error: string) => void; }) => {
-    const videoRef = useRef<HTMLVideoElement>(null);
-    const canvasRef = useRef<HTMLCanvasElement>(null);
-    const [hasCameraPermission, setHasCameraPermission] = useState<boolean | null>(null);
-
-    useEffect(() => {
-        let stream: MediaStream | null = null;
-        const getCameraPermission = async () => {
-            try {
-                if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
-                    throw new Error("Camera not supported in this browser.");
-                }
-                stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: "environment" } });
-                if (videoRef.current) {
-                    videoRef.current.srcObject = stream;
-                }
-                setHasCameraPermission(true);
-            } catch (error) {
-                console.error('Error accessing camera:', error);
-                setHasCameraPermission(false);
-                onScanError('Camera permission denied. Please allow camera access in your browser settings.');
-            }
-        };
-
-        getCameraPermission();
-
-        return () => {
-            stream?.getTracks().forEach(track => track.stop());
-        };
-    }, [onScanError]);
-
-    useEffect(() => {
-        if (!hasCameraPermission) return;
-
-        let intervalId: NodeJS.Timeout | null = null;
-        
-        const scan = () => {
-            if (videoRef.current && videoRef.current.readyState === videoRef.current.HAVE_ENOUGH_DATA) {
-                if (canvasRef.current) {
-                    const canvas = canvasRef.current;
-                    const video = videoRef.current;
-                    const ctx = canvas.getContext("2d", { willReadFrequently: true });
-
-                    if (ctx) {
-                        canvas.height = video.videoHeight;
-                        canvas.width = video.videoWidth;
-                        ctx.drawImage(video, 0, 0, canvas.width, canvas.height);
-                        
-                        try {
-                            const imageData = ctx.getImageData(0, 0, canvas.width, canvas.height);
-                            const code = jsQR(imageData.data, imageData.width, imageData.height);
-
-                            if (code) {
-                                onScanSuccess(code.data);
-                                if (intervalId) clearInterval(intervalId); // Stop scanning on success
-                            }
-                        } catch (e) {
-                             console.error("jsQR error:", e);
-                        }
-                    }
-                }
-            }
-        };
-
-        const videoElement = videoRef.current;
-        const handleCanPlay = () => {
-            videoElement?.play();
-            if (!intervalId) {
-                intervalId = setInterval(scan, 200); // Scan every 200ms
-            }
-        };
-
-        videoElement?.addEventListener('canplay', handleCanPlay);
-
-        return () => {
-            if (intervalId) clearInterval(intervalId);
-            videoElement?.removeEventListener('canplay', handleCanPlay);
-        };
-    }, [hasCameraPermission, onScanSuccess]);
-
-    if (hasCameraPermission === false) {
-        return (
-            <Alert variant="destructive">
-                <AlertTitle>Camera Access Denied</AlertTitle>
-                <AlertDescription>Please enable camera permissions in your browser settings to scan barcodes.</AlertDescription>
-            </Alert>
-        );
-    }
-    
-    if (hasCameraPermission === null) {
-        return <p>Requesting camera permission...</p>
-    }
-
-    return (
-        <div className="relative w-full aspect-video rounded-md overflow-hidden border bg-black">
-            <video ref={videoRef} className="w-full h-full object-cover" autoPlay playsInline muted />
-            <canvas ref={canvasRef} style={{ display: 'none' }} />
-            <div className="absolute inset-0 border-4 border-primary/50 pointer-events-none"/>
-        </div>
-    );
-};
 
 
 const UploadWorkflowCard = ({
@@ -162,7 +58,6 @@ const UploadWorkflowCard = ({
     step: 'confirm',
     barcodeData: null,
     file: null,
-    isScanning: false,
     isUploading: false,
     progress: 0,
   });
@@ -172,7 +67,6 @@ const UploadWorkflowCard = ({
         step: 'confirm',
         barcodeData: null,
         file: null,
-        isScanning: false,
         isUploading: false,
         progress: 0,
     });
@@ -181,22 +75,6 @@ const UploadWorkflowCard = ({
 
   const handleNextStep = () => {
     if (uploadState.step === 'confirm') setUploadState(prev => ({ ...prev, step: 'scan' }));
-  }
-
-  const handleStartScan = () => {
-    setUploadState(prev => ({...prev, isScanning: true, error: undefined}));
-  };
-
-  const handleScanSuccess = (data: string) => {
-    if (data) {
-        setUploadState(prev => ({ ...prev, barcodeData: data, isScanning: false }));
-        toast({ title: "Barcode Scanned!", description: `Data: ${data}`});
-    }
-  }
-
-  const handleScanError = (errorMessage: string) => {
-      console.error('Scan Error:', errorMessage);
-      setUploadState(prev => ({ ...prev, isScanning: false, error: errorMessage }));
   }
 
   const handleFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -217,14 +95,17 @@ const UploadWorkflowCard = ({
         return;
     }
 
-    if (!uploadState.file || !studentData || !uploadState.barcodeData) {
-        toast({ variant: "destructive", title: "Upload Error", description: "Missing file, barcode data, or student details." });
+    // Hardcode barcode for now
+    const barcodeData = 'HARDCODED-BARCODE-123';
+
+    if (!uploadState.file || !studentData ) {
+        toast({ variant: "destructive", title: "Upload Error", description: "Missing file or student details." });
         return;
     }
 
     setUploadState(prev => ({...prev, isUploading: true, progress: 0, error: undefined, step: 'upload' }));
     
-    const filePath = `submissions/${exam.id}/${studentData.uid}/${slotKey}-${uploadState.barcodeData}-${uploadState.file.name}`;
+    const filePath = `submissions/${exam.id}/${studentData.uid}/${slotKey}-${barcodeData}-${uploadState.file.name}`;
     const fileRef = ref(storage, filePath);
     
     console.log(`Starting upload for: ${studentData.email} to path: ${filePath}`);
@@ -300,7 +181,7 @@ const UploadWorkflowCard = ({
       <DialogContent
         className="sm:max-w-[480px]"
         onInteractOutside={(e) => {
-          if (uploadState.isUploading || uploadState.isScanning) {
+          if (uploadState.isUploading) {
             e.preventDefault();
           }
         }}
@@ -326,37 +207,19 @@ const UploadWorkflowCard = ({
               </div>
             )}
             <p className="text-xs text-muted-foreground">Ensure these details match your physical sheet before proceeding.</p>
-             <Button onClick={handleNextStep} className="w-full">Confirm &amp; Proceed to Scan</Button>
+             <Button onClick={handleNextStep} className="w-full">Confirm &amp; Proceed to Upload</Button>
           </div>
         )}
 
         {uploadState.step === 'scan' && (
            <div className="space-y-4">
-              <h3 className="font-semibold">Step 2: Scan Barcode &amp; Upload File</h3>
+              <h3 className="font-semibold">Step 2: Upload File</h3>
               {uploadState.error && (
                 <Alert variant="destructive">
                   <AlertTitle>Error</AlertTitle>
                   <AlertDescription>{uploadState.error}</AlertDescription>
                 </Alert>
               )}
-              {/* Scanner Section */}
-              <div className="p-4 border rounded-md space-y-4 text-center bg-muted/30">
-                  <div className="flex items-center gap-2 font-medium"><ScanLine /> Barcode Scan</div>
-                   {!uploadState.isScanning && !uploadState.barcodeData && (
-                     <Button onClick={handleStartScan} variant="outline" className="w-full"><Camera className="mr-2 h-4 w-4"/>Start Scanner</Button>
-                   )}
-                    {uploadState.isScanning && (
-                      <BarcodeScannerComponent
-                         onScanSuccess={handleScanSuccess}
-                         onScanError={handleScanError}
-                      />
-                   )}
-                    {uploadState.barcodeData && (
-                        <div className="flex items-center justify-center text-green-600 font-semibold gap-2 p-2 bg-green-500/10 rounded-md">
-                            <CheckCircle className="h-5 w-5"/> Barcode Scanned: {uploadState.barcodeData}
-                        </div>
-                    )}
-              </div>
               
               {/* Upload Section */}
               <div className="p-4 border rounded-md space-y-4 bg-muted/30">
@@ -366,12 +229,11 @@ const UploadWorkflowCard = ({
                     type="file" 
                     accept="application/pdf,image/*" 
                     onChange={handleFileChange}
-                    disabled={!uploadState.barcodeData}
                   />
                   {uploadState.file && <p className="text-xs text-muted-foreground">{uploadState.file.name}</p>}
               </div>
 
-               <Button onClick={handleUploadSheet} disabled={!uploadState.file || !uploadState.barcodeData || uploadState.isUploading} className="w-full">
+               <Button onClick={handleUploadSheet} disabled={!uploadState.file || uploadState.isUploading} className="w-full">
                   <Upload className="mr-2 h-4 w-4" />
                   {uploadState.isUploading ? `Uploading (${Math.round(uploadState.progress)}%)...` : 'Submit Sheet'}
                </Button>
@@ -725,5 +587,3 @@ export function ExamRoom({ exam }: { exam: Exam }) {
     </div>
   );
 }
-
-    
