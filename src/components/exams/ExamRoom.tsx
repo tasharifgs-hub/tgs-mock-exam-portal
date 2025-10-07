@@ -1,4 +1,5 @@
 
+
 'use client';
 
 import React, { useEffect, useState, useMemo, useCallback, useRef } from 'react';
@@ -99,15 +100,17 @@ const BarcodeScannerComponent = ({ onScanSuccess, onScanError }: { onScanSuccess
             animationFrameId = requestAnimationFrame(tick);
         };
         
-        // Start the scan loop
-        animationFrameId = requestAnimationFrame(tick);
+        // Start the scan loop if we have permission
+        if (hasCameraPermission) {
+           animationFrameId = requestAnimationFrame(tick);
+        }
         
         // Cleanup: cancel animation frame
         return () => {
             cancelAnimationFrame(animationFrameId);
         };
 
-    }, [onScanSuccess]);
+    }, [onScanSuccess, hasCameraPermission]);
 
 
     const handleCanPlay = () => {
