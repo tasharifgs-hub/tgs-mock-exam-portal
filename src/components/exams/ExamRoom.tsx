@@ -1,5 +1,4 @@
 
-
 'use client';
 
 import React, { useEffect, useState, useMemo, useCallback, useRef } from 'react';
@@ -42,12 +41,13 @@ const BarcodeScannerComponent = ({ onScanSuccess, onScanError }: { onScanSuccess
     const [hasCameraPermission, setHasCameraPermission] = useState<boolean | null>(null);
 
     useEffect(() => {
+        let stream: MediaStream | null = null;
         const getCameraPermission = async () => {
             try {
                 if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
                     throw new Error("Camera not supported in this browser.");
                 }
-                const stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: "environment" } });
+                stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: "environment" } });
                 if (videoRef.current) {
                     videoRef.current.srcObject = stream;
                 }
@@ -61,63 +61,59 @@ const BarcodeScannerComponent = ({ onScanSuccess, onScanError }: { onScanSuccess
 
         getCameraPermission();
 
-        // Cleanup: stop the camera stream when the component unmounts
         return () => {
-            if (videoRef.current && videoRef.current.srcObject) {
-                const stream = videoRef.current.srcObject as MediaStream;
-                stream.getTracks().forEach(track => track.stop());
-            }
+            stream?.getTracks().forEach(track => track.stop());
         };
     }, [onScanError]);
-    
-    useEffect(() => {
-        let animationFrameId: number;
 
-        const tick = () => {
+    useEffect(() => {
+        if (!hasCameraPermission) return;
+
+        let intervalId: NodeJS.Timeout | null = null;
+        
+        const scan = () => {
             if (videoRef.current && videoRef.current.readyState === videoRef.current.HAVE_ENOUGH_DATA) {
                 if (canvasRef.current) {
                     const canvas = canvasRef.current;
                     const video = videoRef.current;
-                    const ctx = canvas.getContext("2d");
+                    const ctx = canvas.getContext("2d", { willReadFrequently: true });
 
                     if (ctx) {
                         canvas.height = video.videoHeight;
                         canvas.width = video.videoWidth;
                         ctx.drawImage(video, 0, 0, canvas.width, canvas.height);
                         
-                        const imageData = ctx.getImageData(0, 0, canvas.width, canvas.height);
-                        const code = jsQR(imageData.data, imageData.width, imageData.height, {
-                            inversionAttempts: "dontInvert",
-                        });
+                        try {
+                            const imageData = ctx.getImageData(0, 0, canvas.width, canvas.height);
+                            const code = jsQR(imageData.data, imageData.width, imageData.height);
 
-                        if (code) {
-                            onScanSuccess(code.data);
-                            return; // Stop scanning once a code is found
+                            if (code) {
+                                onScanSuccess(code.data);
+                                if (intervalId) clearInterval(intervalId); // Stop scanning on success
+                            }
+                        } catch (e) {
+                             console.error("jsQR error:", e);
                         }
                     }
                 }
             }
-            animationFrameId = requestAnimationFrame(tick);
         };
-        
-        // Start the scan loop if we have permission
-        if (hasCameraPermission) {
-           animationFrameId = requestAnimationFrame(tick);
-        }
-        
-        // Cleanup: cancel animation frame
+
+        const videoElement = videoRef.current;
+        const handleCanPlay = () => {
+            videoElement?.play();
+            if (!intervalId) {
+                intervalId = setInterval(scan, 200); // Scan every 200ms
+            }
+        };
+
+        videoElement?.addEventListener('canplay', handleCanPlay);
+
         return () => {
-            cancelAnimationFrame(animationFrameId);
+            if (intervalId) clearInterval(intervalId);
+            videoElement?.removeEventListener('canplay', handleCanPlay);
         };
-
-    }, [onScanSuccess, hasCameraPermission]);
-
-
-    const handleCanPlay = () => {
-        if(videoRef.current){
-            videoRef.current.play();
-        }
-    };
+    }, [hasCameraPermission, onScanSuccess]);
 
     if (hasCameraPermission === false) {
         return (
@@ -134,7 +130,7 @@ const BarcodeScannerComponent = ({ onScanSuccess, onScanError }: { onScanSuccess
 
     return (
         <div className="relative w-full aspect-video rounded-md overflow-hidden border bg-black">
-            <video ref={videoRef} className="w-full h-full object-cover" autoPlay playsInline muted onCanPlay={handleCanPlay}/>
+            <video ref={videoRef} className="w-full h-full object-cover" autoPlay playsInline muted />
             <canvas ref={canvasRef} style={{ display: 'none' }} />
             <div className="absolute inset-0 border-4 border-primary/50 pointer-events-none"/>
         </div>
@@ -729,3 +725,5 @@ export function ExamRoom({ exam }: { exam: Exam }) {
     </div>
   );
 }
+
+    
