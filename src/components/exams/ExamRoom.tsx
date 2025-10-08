@@ -83,6 +83,9 @@ const BarcodeScannerComponent = ({ onScanSuccess, onScanError, isOpen }: { onSca
                         }).then(controls => {
                             if (isMounted) {
                                 controlsRef.current = controls;
+                            } else {
+                                // component unmounted before we could set controls, so stop it
+                                controls.stop();
                             }
                         });
                      }
@@ -752,3 +755,4 @@ export function ExamRoom({ exam }: { exam: Exam }) {
     
 
     
+
