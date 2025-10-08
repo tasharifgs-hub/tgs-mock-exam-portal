@@ -38,57 +38,79 @@ const BarcodeScannerComponent = ({ onScanSuccess, onScanError, isOpen }: { onSca
     const videoRef = useRef<HTMLVideoElement>(null);
     const controlsRef = useRef<IScannerControls | null>(null);
     const [hasPermission, setHasPermission] = useState<boolean | null>(null);
+    const codeReaderRef = useRef(new BrowserMultiFormatReader());
+
 
     useEffect(() => {
         if (!isOpen) {
-            return;
-        }
-
-        let stream: MediaStream;
-        const codeReader = new BrowserMultiFormatReader();
-
-        const cleanup = () => {
-            if (controlsRef.current) {
+            // Ensure cleanup happens if the component is not open
+             if (controlsRef.current) {
                 controlsRef.current.stop();
                 controlsRef.current = null;
             }
-            if (stream) {
-                stream.getTracks().forEach(track => track.stop());
+            if (videoRef.current && videoRef.current.srcObject) {
+                 (videoRef.current.srcObject as MediaStream).getTracks().forEach(track => track.stop());
+                 videoRef.current.srcObject = null;
             }
-             if (videoRef.current) {
-                videoRef.current.srcObject = null;
+            return;
+        }
+        
+        let isMounted = true;
+
+        const cleanup = () => {
+             if (controlsRef.current) {
+                controlsRef.current.stop();
+                controlsRef.current = null;
+            }
+             if (videoRef.current && videoRef.current.srcObject) {
+                 const stream = videoRef.current.srcObject as MediaStream;
+                 stream.getTracks().forEach(track => track.stop());
+                 videoRef.current.srcObject = null;
             }
         };
 
         const startScanner = async () => {
+            if (!isMounted) return;
             setHasPermission(null);
             try {
-                stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'environment' } });
+                const stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'environment' } });
+                if (!isMounted || !videoRef.current) {
+                    stream.getTracks().forEach(track => track.stop());
+                    return;
+                }
+                
                 setHasPermission(true);
+                videoRef.current.srcObject = stream;
 
-                if (videoRef.current) {
-                    videoRef.current.srcObject = stream;
-                    const controls = await codeReader.decodeFromStream(stream, videoRef.current, (result, error) => {
-                        if (result) {
-                            onScanSuccess(result.getText());
-                        }
-                        if (error && error.name !== 'NotFoundException') {
-                            onScanError(error.message);
-                        }
-                    });
+                const controls = await codeReaderRef.current.decodeFromStream(stream, videoRef.current, (result, error) => {
+                    if (result && isMounted) {
+                        onScanSuccess(result.getText());
+                    }
+                    if (error && error.name !== 'NotFoundException' && isMounted) {
+                        onScanError(error.message);
+                    }
+                });
+
+                if (isMounted) {
                     controlsRef.current = controls;
                 }
+
             } catch (err) {
                 console.error('Camera permission error:', err);
-                setHasPermission(false);
-                const error = err as Error;
-                onScanError(`Camera access denied: ${error.message}. Please enable camera permissions.`);
+                 if (isMounted) {
+                    setHasPermission(false);
+                    const error = err as Error;
+                    onScanError(`Camera access denied: ${error.message}. Please enable camera permissions.`);
+                }
             }
         };
 
         startScanner();
 
-        return cleanup;
+        return () => {
+            isMounted = false;
+            cleanup();
+        };
     }, [isOpen, onScanSuccess, onScanError]);
 
     if (!isOpen) {
@@ -195,7 +217,8 @@ const UploadWorkflowCard = ({
  const handleUploadSheet = async () => {
     if (isTrial) {
         toast({ title: "Trial Mode", description: "File submission is disabled in trial mode." });
-        setUploadState(prev => ({ ...prev, step: 'success' }));
+        setUploadState(prev => ({ ...prev, isUploading: true, progress: 100 }));
+        setTimeout(() => setUploadState(prev => ({ ...prev, step: 'success' })), 1000);
         return;
     }
 
@@ -314,7 +337,7 @@ const UploadWorkflowCard = ({
           </div>
         )}
         
-        {uploadState.step === 'upload' && (
+        {uploadState.step === 'upload' && !uploadState.isUploading && (
            <div className="space-y-4">
               <h3 className="font-semibold">Step 2: Scan Barcode &amp; Upload File</h3>
               {uploadState.error && (
@@ -360,17 +383,17 @@ const UploadWorkflowCard = ({
 
                <Button onClick={handleUploadSheet} disabled={!uploadState.file || !uploadState.barcodeData || uploadState.isUploading} className="w-full">
                   <Upload className="mr-2 h-4 w-4" />
-                  {uploadState.isUploading ? `Uploading (${Math.round(uploadState.progress)}%)...` : 'Submit Sheet'}
+                  Submit Sheet
                </Button>
            </div>
         )}
 
-        {uploadState.isUploading && (
+        {uploadState.isUploading && uploadState.step !== 'success' && (
             <div className="flex flex-col items-center justify-center text-center space-y-4 h-48">
                 <Loader2 className="h-10 w-10 animate-spin text-primary" />
                 <p className="font-semibold">Uploading your file...</p>
                 <Progress value={uploadState.progress} className="w-full" />
-                <p className="text-sm text-muted-foreground">Please do not close this window.</p>
+                <p className="text-sm text-muted-foreground">Please do not close this window. ({Math.round(uploadState.progress)}%)</p>
             </div>
         )}
 
@@ -723,3 +746,5 @@ export function ExamRoom({ exam }: { exam: Exam }) {
     </div>
   );
 }
+
+    
