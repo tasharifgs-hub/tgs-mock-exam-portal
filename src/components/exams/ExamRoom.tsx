@@ -232,7 +232,7 @@ const UploadWorkflowCard = ({
     const filePath = `submissions/${exam.id}/${studentData.uid}/${slotKey}-${uploadState.barcodeData}-${uploadState.file.name}`;
     const fileRef = ref(storage, filePath);
     
-    console.log(`[UPLOAD] Starting upload for: ${studentData.email} to path:`, filePath);
+    console.log('[UPLOAD] Starting upload for:', studentData.email, 'to path:', filePath);
 
     const uploadTask = uploadBytesResumable(fileRef, uploadState.file);
 
