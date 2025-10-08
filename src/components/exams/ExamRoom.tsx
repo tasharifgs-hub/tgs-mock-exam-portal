@@ -70,26 +70,34 @@ const BarcodeScannerComponent = ({ onScanSuccess, onScanError, isOpen }: { onSca
                 setHasPermission(true);
                 videoRef.current.srcObject = stream;
                 
+                // This ensures video plays on all devices
                 videoRef.current.onloadedmetadata = () => {
                      if (isMounted && videoRef.current) {
                         videoRef.current.play();
-                        scanner.decodeFromVideoElement(videoRef.current, (result, error) => {
-                             if (result && isMounted) {
-                                onScanSuccess(result.getText());
-                            }
-                            if (error && error.name !== 'NotFoundException' && isMounted) {
-                                // This can spam toasts, so we silently handle it.
-                            }
-                        }).then(controls => {
-                            if (isMounted) {
-                                controlsRef.current = controls;
-                            } else {
-                                // component unmounted before we could set controls, so stop it
-                                controls.stop();
-                            }
-                        });
                      }
                 };
+
+                scanner.decodeFromVideoElement(videoRef.current, (result, error) => {
+                        if (result && isMounted) {
+                        onScanSuccess(result.getText());
+                        }
+                        if (error && error.name !== 'NotFoundException' && isMounted) {
+                            // This can spam toasts, so we silently handle it.
+                        }
+                }).then(controls => {
+                    if (isMounted) {
+                        controlsRef.current = controls;
+                    } else {
+                        // component unmounted before we could set controls, so stop it
+                        controls.stop();
+                    }
+                }).catch(err => {
+                    if (isMounted) {
+                        console.error("Decode error:", err);
+                        onScanError("Failed to start scanner.");
+                    }
+                });
+
 
             } catch (err) {
                 console.error('Camera permission error:', err);
@@ -281,6 +289,7 @@ const UploadWorkflowCard = ({
             <div>
               <CardTitle className="text-lg">{title}</CardTitle>
               <CardDescription>{description}</CardDescription>
+              <p className="text-sm font-medium text-destructive">Max Size: {maxSizeMB}MB</p>
             </div>
              { isFinalStep ? <CheckCircle className="h-5 w-5 text-green-600"/> : <div className={`h-2 w-2 rounded-full ${isDisabled ? 'bg-gray-400' : 'bg-green-500 animate-pulse'}`}/>}
           </div>
@@ -755,4 +764,5 @@ export function ExamRoom({ exam }: { exam: Exam }) {
     
 
     
+
 
