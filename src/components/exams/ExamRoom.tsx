@@ -40,10 +40,9 @@ const BarcodeScannerComponent = ({ onScanSuccess, onScanError, isOpen }: { onSca
     const [hasPermission, setHasPermission] = useState<boolean | null>(null);
     const codeReaderRef = useRef(new BrowserMultiFormatReader());
 
-
     useEffect(() => {
-        const scanner = codeReaderRef.current;
         if (!isOpen) {
+            // Stop scanner and camera when the dialog is closed
             if (controlsRef.current) {
                 controlsRef.current.stop();
                 controlsRef.current = null;
@@ -54,8 +53,9 @@ const BarcodeScannerComponent = ({ onScanSuccess, onScanError, isOpen }: { onSca
             }
             return;
         }
-        
+
         let isMounted = true;
+        const scanner = codeReaderRef.current;
 
         const startScanner = async () => {
             if (!isMounted || !videoRef.current) return;
@@ -73,31 +73,32 @@ const BarcodeScannerComponent = ({ onScanSuccess, onScanError, isOpen }: { onSca
                 // This ensures video plays on all devices
                 videoRef.current.onloadedmetadata = () => {
                      if (isMounted && videoRef.current) {
-                        videoRef.current.play();
+                        videoRef.current.play().catch(e => console.error("Video play failed", e));
                      }
                 };
 
+                // This is the correct way to handle the promise
                 scanner.decodeFromVideoElement(videoRef.current, (result, error) => {
-                        if (result && isMounted) {
+                    if (result && isMounted) {
                         onScanSuccess(result.getText());
-                        }
-                        if (error && error.name !== 'NotFoundException' && isMounted) {
-                            // This can spam toasts, so we silently handle it.
-                        }
+                    }
+                    if (error && error.name !== 'NotFoundException' && isMounted) {
+                        // Silently handle not found errors to avoid spamming.
+                    }
                 }).then(controls => {
                     if (isMounted) {
                         controlsRef.current = controls;
                     } else {
-                        // component unmounted before we could set controls, so stop it
+                        // Component unmounted before we could set controls, so stop it
                         controls.stop();
                     }
                 }).catch(err => {
                     if (isMounted) {
                         console.error("Decode error:", err);
                         onScanError("Failed to start scanner.");
+                        setHasPermission(false);
                     }
                 });
-
 
             } catch (err) {
                 console.error('Camera permission error:', err);
@@ -203,9 +204,10 @@ const UploadWorkflowCard = ({
   }
   
   const handleScanSuccess = (data: string) => {
-    setUploadState(prev => ({ ...prev, barcodeData: data, step: 'upload' }));
     toast({ title: "Barcode Scanned!", description: `Data: ${data}`});
     setIsScannerOpen(false);
+    // CRITICAL: Update state to move to next step after closing scanner
+    setUploadState(prev => ({ ...prev, barcodeData: data, step: 'upload' }));
   };
   
   const handleScanError = (error: string) => {
@@ -229,10 +231,18 @@ const UploadWorkflowCard = ({
  const handleUploadSheet = async () => {
     if (isTrial) {
         setUploadState(prev => ({ ...prev, isUploading: true }));
-        setTimeout(() => {
-            setUploadState(prev => ({ ...prev, progress: 100, step: 'success', isUploading: false }));
-            toast({ title: "Trial Mode", description: "File submission is simulated." });
-        }, 1000);
+        // Simulate a quick upload for trial mode
+        const interval = setInterval(() => {
+          setUploadState(prev => {
+            const newProgress = prev.progress + 20;
+            if (newProgress >= 100) {
+              clearInterval(interval);
+               toast({ title: "Trial Mode", description: "File submission is simulated." });
+              return { ...prev, progress: 100, step: 'success', isUploading: false };
+            }
+            return { ...prev, progress: newProgress };
+          });
+        }, 200);
         return;
     }
 
@@ -760,9 +770,3 @@ export function ExamRoom({ exam }: { exam: Exam }) {
     </div>
   );
 }
-
-    
-
-    
-
-
