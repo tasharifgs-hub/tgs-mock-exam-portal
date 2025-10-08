@@ -83,7 +83,7 @@ const BarcodeScannerComponent = ({ onScanSuccess, onScanError, isOpen }: { onSca
                 videoRef.current.srcObject = stream;
 
                 const controls = await codeReaderRef.current.decodeFromStream(stream, videoRef.current, (result, error) => {
-                    if (result && isMounted) {
+                     if (result && isMounted) {
                         onScanSuccess(result.getText());
                     }
                     if (error && error.name !== 'NotFoundException' && isMounted) {
@@ -232,7 +232,7 @@ const UploadWorkflowCard = ({
     const filePath = `submissions/${exam.id}/${studentData.uid}/${slotKey}-${uploadState.barcodeData}-${uploadState.file.name}`;
     const fileRef = ref(storage, filePath);
     
-    console.log(`[UPLOAD] Starting upload for: ${studentData.email} to path: ${filePath}`);
+    console.log(`[UPLOAD] Starting upload for: ${studentData.email} to path:`, filePath);
 
     const uploadTask = uploadBytesResumable(fileRef, uploadState.file);
 
@@ -240,7 +240,7 @@ const UploadWorkflowCard = ({
         (snapshot) => {
             const progress = (snapshot.bytesTransferred / snapshot.totalBytes) * 100;
             setUploadState(prev => ({...prev, progress: progress}));
-            console.log('[UPLOAD] Upload is ' + progress + '% done');
+            console.log('[UPLOAD] Upload is', progress, '% done');
         },
         (error) => {
             console.error("[UPLOAD] Firebase Storage Error:", error);
@@ -516,7 +516,7 @@ export function ExamRoom({ exam }: { exam: Exam }) {
         title: 'Attendance Marked!',
         description: `Your attendance for ${exam.name} has been recorded.`,
         });
-        console.log(`Attendance successfully marked for exam: ${exam.id}`);
+        console.log(`Attendance successfully marked for exam:`, exam.id);
     } catch (error) {
         toast({
             variant: 'destructive',
