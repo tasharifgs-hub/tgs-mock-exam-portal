@@ -42,8 +42,9 @@ const BarcodeScannerComponent = ({ onScanSuccess, onScanError, isOpen }: { onSca
 
 
     useEffect(() => {
+        const scanner = codeReaderRef.current;
         if (!isOpen) {
-             if (controlsRef.current) {
+            if (controlsRef.current) {
                 controlsRef.current.stop();
                 controlsRef.current = null;
             }
@@ -69,20 +70,23 @@ const BarcodeScannerComponent = ({ onScanSuccess, onScanError, isOpen }: { onSca
                 setHasPermission(true);
                 videoRef.current.srcObject = stream;
                 
-                await videoRef.current.play();
-
-                const controls = await codeReaderRef.current.decodeFromStream(stream, videoRef.current, (result, error) => {
-                     if (result && isMounted) {
-                        onScanSuccess(result.getText());
-                    }
-                    if (error && error.name !== 'NotFoundException' && isMounted) {
-                        // This can spam toasts, so we silently handle it.
-                    }
-                });
-
-                if (isMounted) {
-                    controlsRef.current = controls;
-                }
+                videoRef.current.onloadedmetadata = () => {
+                     if (isMounted && videoRef.current) {
+                        videoRef.current.play();
+                        scanner.decodeFromVideoElement(videoRef.current, (result, error) => {
+                             if (result && isMounted) {
+                                onScanSuccess(result.getText());
+                            }
+                            if (error && error.name !== 'NotFoundException' && isMounted) {
+                                // This can spam toasts, so we silently handle it.
+                            }
+                        }).then(controls => {
+                            if (isMounted) {
+                                controlsRef.current = controls;
+                            }
+                        });
+                     }
+                };
 
             } catch (err) {
                 console.error('Camera permission error:', err);
@@ -116,7 +120,7 @@ const BarcodeScannerComponent = ({ onScanSuccess, onScanError, isOpen }: { onSca
 
     return (
         <div className="aspect-video w-full bg-slate-900 relative flex items-center justify-center overflow-hidden rounded-md">
-            <video ref={videoRef} className="w-full h-full object-cover" autoPlay playsInline muted />
+            <video ref={videoRef} className="w-full h-full object-cover" playsInline muted />
              <div className="absolute inset-2 border-4 border-dashed border-primary/50 rounded-lg"></div>
             {hasPermission === null && (
                 <div className="absolute inset-0 flex flex-col items-center justify-center bg-black/50 text-white">
@@ -213,9 +217,11 @@ const UploadWorkflowCard = ({
 
  const handleUploadSheet = async () => {
     if (isTrial) {
-        toast({ title: "Trial Mode", description: "File submission is disabled in trial mode." });
-        setUploadState(prev => ({ ...prev, isUploading: true, progress: 100 }));
-        setTimeout(() => setUploadState(prev => ({ ...prev, step: 'success' })), 1000);
+        setUploadState(prev => ({ ...prev, isUploading: true }));
+        setTimeout(() => {
+            setUploadState(prev => ({ ...prev, progress: 100, step: 'success', isUploading: false }));
+            toast({ title: "Trial Mode", description: "File submission is simulated." });
+        }, 1000);
         return;
     }
 
@@ -385,7 +391,7 @@ const UploadWorkflowCard = ({
            </div>
         )}
 
-        {uploadState.isUploading && uploadState.step !== 'success' && (
+        {uploadState.isUploading && (
             <div className="flex flex-col items-center justify-center text-center space-y-4 h-48">
                 <Loader2 className="h-10 w-10 animate-spin text-primary" />
                 <p className="font-semibold">Uploading your file...</p>
