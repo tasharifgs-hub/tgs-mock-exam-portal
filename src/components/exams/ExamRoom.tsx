@@ -120,7 +120,7 @@ const BarcodeScannerComponent = ({ onScanSuccess, onScanError, isOpen }: { onSca
 
     return (
         <div className="aspect-video w-full bg-slate-900 relative flex items-center justify-center overflow-hidden rounded-md">
-            <video ref={videoRef} className="w-full h-full object-cover" playsInline muted />
+            <video ref={videoRef} className="w-full h-full object-cover" playsInline autoPlay muted />
              <div className="absolute inset-2 border-4 border-dashed border-primary/50 rounded-lg"></div>
             {hasPermission === null && (
                 <div className="absolute inset-0 flex flex-col items-center justify-center bg-black/50 text-white">
@@ -749,5 +749,7 @@ export function ExamRoom({ exam }: { exam: Exam }) {
     </div>
   );
 }
+
+    
 
     
