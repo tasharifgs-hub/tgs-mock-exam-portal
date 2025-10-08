@@ -36,64 +36,61 @@ type UploadSlot = 'omr' | 'answer' | 'attendanceA' | 'attendanceB';
 
 const BarcodeScannerComponent = ({ onScanSuccess, onScanError, isOpen }: { onScanSuccess: (data: string) => void; onScanError: (error: string) => void; isOpen: boolean }) => {
     const videoRef = useRef<HTMLVideoElement>(null);
-    const controlsRef = useRef<{ stream?: MediaStream, reader?: BrowserMultiFormatReader, controls?: IScannerControls}>({});
+    const controlsRef = useRef<{ stop: () => void } | null>(null);
     const [hasPermission, setHasPermission] = useState<boolean | null>(null);
 
-    const cleanup = useCallback(() => {
-        if (controlsRef.current.controls) {
-            controlsRef.current.controls.stop();
-        }
-        if (controlsRef.current.stream) {
-            controlsRef.current.stream.getTracks().forEach(track => track.stop());
-        }
-        if (videoRef.current) {
-            videoRef.current.srcObject = null;
-        }
-        controlsRef.current = {};
-    }, []);
-
     useEffect(() => {
-        if (isOpen) {
-            const codeReader = new BrowserMultiFormatReader();
-            controlsRef.current.reader = codeReader;
+        let stream: MediaStream | null = null;
+        const codeReader = new BrowserMultiFormatReader();
 
-            const startScanner = async () => {
-                setHasPermission(null);
-                try {
-                    const stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'environment' } });
-                    setHasPermission(true);
-                    controlsRef.current.stream = stream;
+        const startScanner = async () => {
+            if (!isOpen) return;
+            setHasPermission(null);
+            try {
+                // Get camera permission and stream
+                stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'environment' } });
+                setHasPermission(true);
 
-                    if (videoRef.current) {
-                        videoRef.current.srcObject = stream;
-                        const controls = await codeReader.decodeFromStream(stream, videoRef.current, (result, error) => {
-                            if (result) {
-                                onScanSuccess(result.getText());
-                                // Full cleanup on success to ensure camera stops
-                                cleanup();
-                            }
-                            if (error && error.name !== 'NotFoundException') {
-                                onScanError(error.message);
-                            }
-                        });
-                        controlsRef.current.controls = controls;
-                    }
-                } catch (err) {
-                    console.error('Camera permission error:', err);
-                    setHasPermission(false);
-                    const error = err as Error;
-                    onScanError(`Camera access denied: ${error.message}. Please enable camera permissions in your browser settings.`);
+                if (videoRef.current) {
+                    videoRef.current.srcObject = stream;
+                    
+                    // Start decoding from the stream
+                    const controls = await codeReader.decodeFromStream(stream, videoRef.current, (result, error) => {
+                        if (result) {
+                            onScanSuccess(result.getText());
+                        }
+                        if (error && error.name !== 'NotFoundException') {
+                            onScanError(error.message);
+                        }
+                    });
+
+                    // Store the controls to stop the scanner later
+                    controlsRef.current = controls;
                 }
-            };
-            startScanner();
-        } else {
-            cleanup();
-        }
-
-        return () => {
-            cleanup();
+            } catch (err) {
+                console.error('Camera permission error:', err);
+                setHasPermission(false);
+                const error = err as Error;
+                onScanError(`Camera access denied: ${error.message}. Please enable camera permissions.`);
+            }
         };
-    }, [isOpen, onScanSuccess, onScanError, cleanup]);
+
+        startScanner();
+
+        // Cleanup function
+        return () => {
+            if (controlsRef.current) {
+                controlsRef.current.stop();
+                controlsRef.current = null;
+            }
+            if (stream) {
+                stream.getTracks().forEach(track => track.stop());
+            }
+            if (videoRef.current) {
+                videoRef.current.srcObject = null;
+            }
+        };
+    }, [isOpen, onScanSuccess, onScanError]);
 
     if (!isOpen) {
         return null;
