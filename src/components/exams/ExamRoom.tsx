@@ -81,13 +81,17 @@ const BarcodeScannerComponent = ({ onScanSuccess, onScanError, isOpen }: { onSca
                 
                 setHasPermission(true);
                 videoRef.current.srcObject = stream;
+                
+                // This will start the video stream
+                await videoRef.current.play();
+
 
                 const controls = await codeReaderRef.current.decodeFromStream(stream, videoRef.current, (result, error) => {
                      if (result && isMounted) {
                         onScanSuccess(result.getText());
                     }
                     if (error && error.name !== 'NotFoundException' && isMounted) {
-                        onScanError(error.message);
+                        // onScanError(error.message); // This spams toasts, better to handle silently
                     }
                 });
 
