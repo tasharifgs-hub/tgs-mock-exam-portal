@@ -41,77 +41,63 @@ const BarcodeScannerComponent = ({ onScanSuccess, onScanError, isOpen }: { onSca
     const codeReaderRef = useRef(new BrowserMultiFormatReader());
 
     useEffect(() => {
-        if (!isOpen) {
-            // Stop scanner and camera when the dialog is closed
-            if (controlsRef.current) {
-                controlsRef.current.stop();
-                controlsRef.current = null;
-            }
-            if (videoRef.current && videoRef.current.srcObject) {
-                 (videoRef.current.srcObject as MediaStream).getTracks().forEach(track => track.stop());
-                 videoRef.current.srcObject = null;
-            }
-            return;
-        }
-
         let isMounted = true;
-        const scanner = codeReaderRef.current;
 
-        const startScanner = async () => {
-            if (!isMounted || !videoRef.current) return;
+        if (isOpen) {
+            const scanner = codeReaderRef.current;
             
-            try {
-                const stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'environment' } });
-                if (!isMounted || !videoRef.current) {
-                    stream.getTracks().forEach(track => track.stop());
-                    return;
-                }
-                
-                setHasPermission(true);
-                videoRef.current.srcObject = stream;
-                
-                // This ensures video plays on all devices
-                videoRef.current.onloadedmetadata = () => {
-                     if (isMounted && videoRef.current) {
-                        videoRef.current.play().catch(e => console.error("Video play failed", e));
-                     }
-                };
+            const startScanner = async () => {
+                if (!isMounted || !videoRef.current) return;
 
-                // This is the correct way to handle the promise
-                scanner.decodeFromVideoElement(videoRef.current, (result, error) => {
-                    if (result && isMounted) {
-                        onScanSuccess(result.getText());
+                try {
+                    // Get camera permissions
+                    const stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'environment' } });
+                    if (!isMounted || !videoRef.current) {
+                        stream.getTracks().forEach(track => track.stop());
+                        return;
                     }
-                    if (error && error.name !== 'NotFoundException' && isMounted) {
-                        // Silently handle not found errors to avoid spamming.
-                    }
-                }).then(controls => {
+                    setHasPermission(true);
+                    videoRef.current.srcObject = stream;
+                    await videoRef.current.play();
+
+                    // Start decoding and get controls
+                    scanner.decodeFromVideoElement(videoRef.current, (result, error) => {
+                        if (isMounted) {
+                            if (result) {
+                                onScanSuccess(result.getText());
+                            } else if (error && error.name !== 'NotFoundException') {
+                                onScanError(error.name);
+                            }
+                        }
+                    }).then(controls => {
+                        if (isMounted) {
+                            controlsRef.current = controls;
+                        } else {
+                            // Component unmounted before we could store controls, so stop it.
+                            controls.stop();
+                        }
+                    }).catch(err => {
+                        if (isMounted) {
+                            console.error("Scanner initialization failed:", err);
+                            onScanError("Failed to start scanner.");
+                            setHasPermission(false);
+                        }
+                    });
+
+                } catch (err) {
                     if (isMounted) {
-                        controlsRef.current = controls;
-                    } else {
-                        // Component unmounted before we could set controls, so stop it
-                        controls.stop();
-                    }
-                }).catch(err => {
-                    if (isMounted) {
-                        console.error("Decode error:", err);
-                        onScanError("Failed to start scanner.");
+                        console.error('Camera permission error:', err);
+                        const error = err as Error;
+                        onScanError(`Camera access denied: ${error.message}.`);
                         setHasPermission(false);
                     }
-                });
-
-            } catch (err) {
-                console.error('Camera permission error:', err);
-                 if (isMounted) {
-                    setHasPermission(false);
-                    const error = err as Error;
-                    onScanError(`Camera access denied: ${error.message}. Please enable camera permissions.`);
                 }
-            }
-        };
+            };
+            
+            startScanner();
+        }
 
-        startScanner();
-
+        // Cleanup function
         return () => {
             isMounted = false;
             if (controlsRef.current) {
@@ -132,7 +118,7 @@ const BarcodeScannerComponent = ({ onScanSuccess, onScanError, isOpen }: { onSca
 
     return (
         <div className="aspect-video w-full bg-slate-900 relative flex items-center justify-center overflow-hidden rounded-md">
-            <video ref={videoRef} className="w-full h-full object-cover" playsInline autoPlay muted />
+            <video ref={videoRef} className="w-full h-full object-cover" playsInline muted />
              <div className="absolute inset-2 border-4 border-dashed border-primary/50 rounded-lg"></div>
             {hasPermission === null && (
                 <div className="absolute inset-0 flex flex-col items-center justify-center bg-black/50 text-white">
@@ -206,12 +192,10 @@ const UploadWorkflowCard = ({
   const handleScanSuccess = (data: string) => {
     toast({ title: "Barcode Scanned!", description: `Data: ${data}`});
     setIsScannerOpen(false);
-    // CRITICAL: Update state to move to next step after closing scanner
     setUploadState(prev => ({ ...prev, barcodeData: data, step: 'upload' }));
   };
   
   const handleScanError = (error: string) => {
-    // Avoid showing toast for every frame where barcode is not found
     if(!error.toLowerCase().includes('notfound')) {
       toast({ variant: "destructive", title: "Scanner Error", description: error });
     }
@@ -231,7 +215,6 @@ const UploadWorkflowCard = ({
  const handleUploadSheet = async () => {
     if (isTrial) {
         setUploadState(prev => ({ ...prev, isUploading: true }));
-        // Simulate a quick upload for trial mode
         const interval = setInterval(() => {
           setUploadState(prev => {
             const newProgress = prev.progress + 20;
@@ -770,3 +753,5 @@ export function ExamRoom({ exam }: { exam: Exam }) {
     </div>
   );
 }
+
+    
