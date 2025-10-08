@@ -36,25 +36,38 @@ type UploadSlot = 'omr' | 'answer' | 'attendanceA' | 'attendanceB';
 
 const BarcodeScannerComponent = ({ onScanSuccess, onScanError, isOpen }: { onScanSuccess: (data: string) => void; onScanError: (error: string) => void; isOpen: boolean }) => {
     const videoRef = useRef<HTMLVideoElement>(null);
-    const controlsRef = useRef<{ stop: () => void } | null>(null);
+    const controlsRef = useRef<IScannerControls | null>(null);
     const [hasPermission, setHasPermission] = useState<boolean | null>(null);
 
     useEffect(() => {
-        let stream: MediaStream | null = null;
+        if (!isOpen) {
+            return;
+        }
+
+        let stream: MediaStream;
         const codeReader = new BrowserMultiFormatReader();
 
+        const cleanup = () => {
+            if (controlsRef.current) {
+                controlsRef.current.stop();
+                controlsRef.current = null;
+            }
+            if (stream) {
+                stream.getTracks().forEach(track => track.stop());
+            }
+             if (videoRef.current) {
+                videoRef.current.srcObject = null;
+            }
+        };
+
         const startScanner = async () => {
-            if (!isOpen) return;
             setHasPermission(null);
             try {
-                // Get camera permission and stream
                 stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'environment' } });
                 setHasPermission(true);
 
                 if (videoRef.current) {
                     videoRef.current.srcObject = stream;
-                    
-                    // Start decoding from the stream
                     const controls = await codeReader.decodeFromStream(stream, videoRef.current, (result, error) => {
                         if (result) {
                             onScanSuccess(result.getText());
@@ -63,8 +76,6 @@ const BarcodeScannerComponent = ({ onScanSuccess, onScanError, isOpen }: { onSca
                             onScanError(error.message);
                         }
                     });
-
-                    // Store the controls to stop the scanner later
                     controlsRef.current = controls;
                 }
             } catch (err) {
@@ -77,19 +88,7 @@ const BarcodeScannerComponent = ({ onScanSuccess, onScanError, isOpen }: { onSca
 
         startScanner();
 
-        // Cleanup function
-        return () => {
-            if (controlsRef.current) {
-                controlsRef.current.stop();
-                controlsRef.current = null;
-            }
-            if (stream) {
-                stream.getTracks().forEach(track => track.stop());
-            }
-            if (videoRef.current) {
-                videoRef.current.srcObject = null;
-            }
-        };
+        return cleanup;
     }, [isOpen, onScanSuccess, onScanError]);
 
     if (!isOpen) {
