@@ -43,7 +43,6 @@ const BarcodeScannerComponent = ({ onScanSuccess, onScanError, isOpen }: { onSca
 
     useEffect(() => {
         if (!isOpen) {
-            // Ensure cleanup happens if the component is not open
              if (controlsRef.current) {
                 controlsRef.current.stop();
                 controlsRef.current = null;
@@ -57,21 +56,9 @@ const BarcodeScannerComponent = ({ onScanSuccess, onScanError, isOpen }: { onSca
         
         let isMounted = true;
 
-        const cleanup = () => {
-             if (controlsRef.current) {
-                controlsRef.current.stop();
-                controlsRef.current = null;
-            }
-             if (videoRef.current && videoRef.current.srcObject) {
-                 const stream = videoRef.current.srcObject as MediaStream;
-                 stream.getTracks().forEach(track => track.stop());
-                 videoRef.current.srcObject = null;
-            }
-        };
-
         const startScanner = async () => {
-            if (!isMounted) return;
-            setHasPermission(null);
+            if (!isMounted || !videoRef.current) return;
+            
             try {
                 const stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'environment' } });
                 if (!isMounted || !videoRef.current) {
@@ -82,16 +69,14 @@ const BarcodeScannerComponent = ({ onScanSuccess, onScanError, isOpen }: { onSca
                 setHasPermission(true);
                 videoRef.current.srcObject = stream;
                 
-                // This will start the video stream
                 await videoRef.current.play();
-
 
                 const controls = await codeReaderRef.current.decodeFromStream(stream, videoRef.current, (result, error) => {
                      if (result && isMounted) {
                         onScanSuccess(result.getText());
                     }
                     if (error && error.name !== 'NotFoundException' && isMounted) {
-                        // onScanError(error.message); // This spams toasts, better to handle silently
+                        // This can spam toasts, so we silently handle it.
                     }
                 });
 
@@ -113,7 +98,15 @@ const BarcodeScannerComponent = ({ onScanSuccess, onScanError, isOpen }: { onSca
 
         return () => {
             isMounted = false;
-            cleanup();
+            if (controlsRef.current) {
+                controlsRef.current.stop();
+                controlsRef.current = null;
+            }
+            if (videoRef.current && videoRef.current.srcObject) {
+                const stream = videoRef.current.srcObject as MediaStream;
+                stream.getTracks().forEach(track => track.stop());
+                videoRef.current.srcObject = null;
+            }
         };
     }, [isOpen, onScanSuccess, onScanError]);
 
