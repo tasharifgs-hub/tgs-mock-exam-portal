@@ -278,7 +278,6 @@ const UploadWorkflowCard = ({
             <div>
               <CardTitle className="text-lg">{title}</CardTitle>
               <CardDescription>{description}</CardDescription>
-              <p className="text-sm font-medium text-destructive">Max Size: {maxSizeMB}MB</p>
             </div>
              { isFinalStep ? <CheckCircle className="h-5 w-5 text-green-600"/> : <div className={`h-2 w-2 rounded-full ${isDisabled ? 'bg-gray-400' : 'bg-green-500 animate-pulse'}`}/>}
           </div>
