@@ -202,7 +202,7 @@ const UploadWorkflowCard = ({
   const { studentData } = useAuth();
   const [isDialogOpen, setIsDialogOpen] = useState(false);
   const [isFinished, setIsFinished] = useState(false);
-  const [isUploading, setIsUploading] = useState(false);
+  const [isUploading, setIsUploading] = useState(false); // This state is local to the card for UI purposes
 
   const handleUploadSuccess = () => {
     setIsFinished(true);
@@ -587,7 +587,7 @@ export function ExamRoom({ exam }: { exam: Exam }) {
                 slotKey="attendanceB"
                 maxSizeMB={2}
                 isDisabled={isSlotDisabled('attendanceB')}
-                isTrial={isTrial}
+isTrial={isTrial}
                 exam={exam}
             />
         </CardContent>
