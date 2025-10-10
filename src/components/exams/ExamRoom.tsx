@@ -5,7 +5,7 @@ import React, { useEffect, useState, useMemo, useCallback } from 'react';
 import { useAuth } from '@/hooks/useAuth';
 import { Exam } from '@/lib/types';
 import { storage } from '@/lib/firebase';
-import { ref, uploadBytesResumable, getDownloadURL } from 'firebase/storage';
+import { ref, uploadBytesResumable, getDownloadURL, UploadTask } from 'firebase/storage';
 import { useToast } from '../ui/use-toast';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle, CardFooter } from '../ui/card';
 import { Button } from '../ui/button';
@@ -22,6 +22,165 @@ import { format, toDate } from 'date-fns';
 type ExamStatus = 'Pending' | 'ExamOngoing' | 'Finished' | 'Trial';
 
 type UploadSlot = 'omr' | 'answer' | 'attendanceA' | 'attendanceB';
+
+const UploadDialogContent = ({
+  title,
+  studentData,
+  exam,
+  slotKey,
+  maxSizeMB,
+  isTrial,
+  onUploadSuccess,
+  closeDialog,
+}: {
+  title: string;
+  studentData: ReturnType<typeof useAuth>['studentData'];
+  exam: Exam;
+  slotKey: UploadSlot;
+  maxSizeMB: number;
+  isTrial: boolean;
+  onUploadSuccess: () => void;
+  closeDialog: () => void;
+}) => {
+    const { toast } = useToast();
+    const [file, setFile] = useState<File | null>(null);
+    const [isUploading, setIsUploading] = useState(false);
+    const [progress, setProgress] = useState(0);
+    const [error, setError] = useState<string | null>(null);
+    const [isSuccess, setIsSuccess] = useState(false);
+    const [uploadTask, setUploadTask] = useState<UploadTask | null>(null);
+
+    const handleFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
+        const selectedFile = e.target.files?.[0] || null;
+        if (selectedFile && selectedFile.size > maxSizeMB * 1024 * 1024) {
+            toast({ variant: 'destructive', title: `File too large`, description: `File size must be less than ${maxSizeMB}MB.` });
+            e.target.value = '';
+            setFile(null);
+        } else {
+            setFile(selectedFile);
+            setError(null);
+        }
+    };
+
+    const handleUploadSheet = async () => {
+        if (isTrial) {
+            setIsUploading(true);
+            const interval = setInterval(() => {
+                setProgress(prev => {
+                    const newProgress = prev + 20;
+                    if (newProgress >= 100) {
+                        clearInterval(interval);
+                        toast({ title: "Trial Mode", description: "File submission is simulated." });
+                        setIsUploading(false);
+                        setIsSuccess(true);
+                        onUploadSuccess();
+                        return 100;
+                    }
+                    return newProgress;
+                });
+            }, 200);
+            return;
+        }
+
+        if (!file || !studentData) {
+            setError("Missing file or student details. Please select a file to upload.");
+            return;
+        }
+
+        setIsUploading(true);
+        setProgress(0);
+        setError(null);
+
+        const filePath = `submissions/${exam.id}/${studentData.uid}/${slotKey}-${file.name}`;
+        const fileRef = ref(storage, filePath);
+        
+        console.log('[UPLOAD] Starting upload for:', studentData.email, 'to path:', filePath);
+
+        const task = uploadBytesResumable(fileRef, file);
+        setUploadTask(task);
+
+        task.on('state_changed',
+            (snapshot) => {
+                const currentProgress = (snapshot.bytesTransferred / snapshot.totalBytes) * 100;
+                setProgress(currentProgress);
+                console.log('[UPLOAD] Upload is', currentProgress, '% done');
+            },
+            (uploadError) => {
+                console.error("[UPLOAD] Firebase Storage Error:", uploadError);
+                const errorMessage = `Upload failed: ${uploadError.code}. Check storage rules and file path.`;
+                setError(errorMessage);
+                setIsUploading(false);
+                toast({ variant: "destructive", title: "Upload Failed", description: errorMessage });
+            },
+            () => {
+                getDownloadURL(task.snapshot.ref).then((downloadURL) => {
+                    console.log('[UPLOAD] File available at', downloadURL);
+                    setIsUploading(false);
+                    setIsSuccess(true);
+                    onUploadSuccess();
+                    toast({ title: "Upload Successful!", description: `${file?.name} submitted.` });
+                });
+            }
+        );
+    };
+
+    if (isSuccess) {
+        return (
+            <div className="flex flex-col items-center justify-center text-center space-y-4 h-48">
+                <CheckCircle className="h-12 w-12 text-green-600" />
+                <p className="text-xl font-semibold">{isTrial ? "Practice Complete!" : "Upload Complete!"}</p>
+                <p className="text-muted-foreground">{isTrial ? "You have successfully practiced the upload steps." : "Your file has been submitted successfully."}</p>
+                <Button onClick={closeDialog} className="w-full">Close</Button>
+            </div>
+        )
+    }
+
+    if (isUploading) {
+        return (
+            <div className="flex flex-col items-center justify-center text-center space-y-4 h-48">
+                <Loader2 className="h-10 w-10 animate-spin text-primary" />
+                <p className="font-semibold">Uploading your file...</p>
+                <Progress value={progress} className="w-full" />
+                <p className="text-sm text-muted-foreground">Please do not close this window. ({Math.round(progress)}%)</p>
+            </div>
+        )
+    }
+
+    return (
+        <div className="space-y-4 py-4">
+            <h3 className="font-semibold">Confirm Your Details</h3>
+            {studentData && (
+                <div className="text-sm rounded-md border p-4 space-y-2 bg-muted/50">
+                    <p><span className="font-semibold">Name:</span> {studentData.name}</p>
+                    <p><span className="font-semibold">Roll No:</span> {studentData.rollNumber}</p>
+                </div>
+            )}
+            {error && (
+                <Alert variant="destructive">
+                    <AlertTitle>Error</AlertTitle>
+                    <AlertDescription>{error}</AlertDescription>
+                </Alert>
+            )}
+
+            <div className="p-4 border rounded-md space-y-4 bg-muted/30">
+                <div className="flex items-center gap-2 font-medium"><Paperclip /> File Upload</div>
+                <Input
+                    id={`${slotKey}-sheet`}
+                    type="file"
+                    accept="application/pdf,image/*"
+                    onChange={handleFileChange}
+                    disabled={isUploading}
+                />
+                {file && <p className="text-xs text-muted-foreground">{file.name}</p>}
+            </div>
+
+            <Button onClick={handleUploadSheet} disabled={!file || isUploading} className="w-full">
+                <Upload className="mr-2 h-4 w-4" />
+                Submit Sheet
+            </Button>
+        </div>
+    );
+};
 
 const UploadWorkflowCard = ({
   title,
@@ -41,104 +200,18 @@ const UploadWorkflowCard = ({
   exam: Exam;
 }) => {
   const { studentData } = useAuth();
-  const { toast } = useToast();
   const [isDialogOpen, setIsDialogOpen] = useState(false);
-  const [isSuccess, setIsSuccess] = useState(false);
-  const [file, setFile] = useState<File | null>(null);
+  const [isFinished, setIsFinished] = useState(false);
   const [isUploading, setIsUploading] = useState(false);
-  const [progress, setProgress] = useState(0);
-  const [error, setError] = useState<string | null>(null);
 
-  const resetWorkflow = () => {
-    setFile(null);
-    setIsUploading(false);
-    setProgress(0);
-    setError(null);
-    // Don't close the dialog on reset, let the user close it.
+  const handleUploadSuccess = () => {
+    setIsFinished(true);
+    // The dialog content will handle closing.
   };
 
-  const handleFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
-    const selectedFile = e.target.files?.[0] || null;
-    if (selectedFile && selectedFile.size > maxSizeMB * 1024 * 1024) {
-      toast({ variant: 'destructive', title: `File too large`, description: `File size must be less than ${maxSizeMB}MB.` });
-      e.target.value = '';
-      setFile(null);
-    } else {
-      setFile(selectedFile);
-      setError(null); // Clear previous errors
-    }
-  };
-
-  const handleUploadSheet = async () => {
-    if (isTrial) {
-      setIsUploading(true);
-      const interval = setInterval(() => {
-        setProgress(prev => {
-          const newProgress = prev + 20;
-          if (newProgress >= 100) {
-            clearInterval(interval);
-            toast({ title: "Trial Mode", description: "File submission is simulated." });
-            setIsUploading(false);
-            setIsSuccess(true);
-            return 100;
-          }
-          return newProgress;
-        });
-      }, 200);
-      return;
-    }
-
-    if (!file || !studentData) {
-      setError("Missing file or student details. Please select a file to upload.");
-      return;
-    }
-
-    setIsUploading(true);
-    setProgress(0);
-    setError(null);
-
-    const filePath = `submissions/${exam.id}/${studentData.uid}/${slotKey}-${file.name}`;
-    const fileRef = ref(storage, filePath);
-
-    console.log('[UPLOAD] Starting upload for:', studentData.email, 'to path:', filePath);
-
-    const uploadTask = uploadBytesResumable(fileRef, file);
-
-    uploadTask.on('state_changed',
-      (snapshot) => {
-        const currentProgress = (snapshot.bytesTransferred / snapshot.totalBytes) * 100;
-        setProgress(currentProgress);
-        console.log('[UPLOAD] Upload is', currentProgress, '% done');
-      },
-      (uploadError) => {
-        console.error("[UPLOAD] Firebase Storage Error:", uploadError);
-        const errorMessage = `Upload failed: ${uploadError.code}. Check storage rules and file path.`;
-        setError(errorMessage);
-        setIsUploading(false);
-        toast({ variant: "destructive", title: "Upload Failed", description: errorMessage });
-      },
-      () => {
-        getDownloadURL(uploadTask.snapshot.ref).then((downloadURL) => {
-          console.log('[UPLOAD] File available at', downloadURL);
-          setIsUploading(false);
-          setIsSuccess(true);
-          toast({ title: "Upload Successful!", description: `${file?.name} submitted.` });
-        });
-      }
-    );
-  };
-  
   return (
-    <Dialog open={isDialogOpen} onOpenChange={(open) => {
-        setIsDialogOpen(open);
-        if (!open) {
-          // Reset state only when closing the dialog after success
-          if (isSuccess) {
-            resetWorkflow();
-          }
-        }
-    }}>
-      <Card className={(isDisabled && !isSuccess) ? 'bg-muted/50' : 'flex flex-col'}>
+    <Dialog open={isDialogOpen} onOpenChange={setIsDialogOpen}>
+      <Card className={(isDisabled && !isFinished) ? 'bg-muted/50' : 'flex flex-col'}>
         <CardHeader>
           <div className="flex justify-between items-start">
             <div>
@@ -146,11 +219,11 @@ const UploadWorkflowCard = ({
               <CardDescription>{description}</CardDescription>
               <p className="text-sm font-medium text-destructive">Max Size: {maxSizeMB}MB</p>
             </div>
-             { isSuccess ? <CheckCircle className="h-5 w-5 text-green-600"/> : <div className={`h-2 w-2 rounded-full ${isDisabled ? 'bg-gray-400' : 'bg-green-500 animate-pulse'}`}/>}
+             { isFinished ? <CheckCircle className="h-5 w-5 text-green-600"/> : <div className={`h-2 w-2 rounded-full ${isDisabled ? 'bg-gray-400' : 'bg-green-500 animate-pulse'}`}/>}
           </div>
         </CardHeader>
         <CardContent className="flex-grow">
-            {isSuccess && (
+            {isFinished && (
                 <div className="flex flex-col items-center justify-center text-center space-y-2 h-full">
                     <FileCheck2 className="h-12 w-12 text-green-600" />
                     <p className="font-semibold">{isTrial ? "Trial Step Complete" : "Upload Complete"}</p>
@@ -158,14 +231,14 @@ const UploadWorkflowCard = ({
             )}
         </CardContent>
         <CardFooter>
-          { !isSuccess && (
+          { !isFinished && (
             <DialogTrigger asChild>
               <Button disabled={isDisabled} className="w-full">
                 <Upload className="mr-2 h-4 w-4" /> Upload Sheet
               </Button>
             </DialogTrigger>
           )}
-           { isSuccess && (
+           { isFinished && (
             <Button disabled className="w-full">
               <CheckCircle className="mr-2 h-4 w-4" /> {isTrial ? "Practiced" : "Uploaded"}
             </Button>
@@ -186,59 +259,17 @@ const UploadWorkflowCard = ({
             Confirm your details, select your file, and submit.
           </DialogDescription>
         </DialogHeader>
-
-        {!isSuccess && !isUploading && (
-           <div className="space-y-4 py-4">
-              <h3 className="font-semibold">Confirm Your Details</h3>
-               {studentData && (
-                <div className="text-sm rounded-md border p-4 space-y-2 bg-muted/50">
-                    <p><span className="font-semibold">Name:</span> {studentData.name}</p>
-                    <p><span className="font-semibold">Roll No:</span> {studentData.rollNumber}</p>
-                </div>
-              )}
-              {error && (
-                <Alert variant="destructive">
-                  <AlertTitle>Error</AlertTitle>
-                  <AlertDescription>{error}</AlertDescription>
-                </Alert>
-              )}
-              
-              <div className="p-4 border rounded-md space-y-4 bg-muted/30">
-                 <div className="flex items-center gap-2 font-medium"><Paperclip /> File Upload</div>
-                 <Input 
-                    id={`${slotKey}-sheet`} 
-                    type="file" 
-                    accept="application/pdf,image/*" 
-                    onChange={handleFileChange}
-                    disabled={isUploading}
-                  />
-                  {file && <p className="text-xs text-muted-foreground">{file.name}</p>}
-              </div>
-
-               <Button onClick={handleUploadSheet} disabled={!file || isUploading} className="w-full">
-                  <Upload className="mr-2 h-4 w-4" />
-                  Submit Sheet
-               </Button>
-           </div>
-        )}
-
-        {isUploading && (
-            <div className="flex flex-col items-center justify-center text-center space-y-4 h-48">
-                <Loader2 className="h-10 w-10 animate-spin text-primary" />
-                <p className="font-semibold">Uploading your file...</p>
-                <Progress value={progress} className="w-full" />
-                <p className="text-sm text-muted-foreground">Please do not close this window. ({Math.round(progress)}%)</p>
-            </div>
-        )}
-
-        {isSuccess && (
-            <div className="flex flex-col items-center justify-center text-center space-y-4 h-48">
-                <CheckCircle className="h-12 w-12 text-green-600" />
-                <p className="text-xl font-semibold">{isTrial ? "Practice Complete!" : "Upload Complete!"}</p>
-                <p className="text-muted-foreground">{isTrial ? "You have successfully practiced the upload steps." : "Your file has been submitted successfully."}</p>
-                <Button onClick={() => setIsDialogOpen(false)} className="w-full">Close</Button>
-            </div>
-        )}
+        
+        <UploadDialogContent
+            title={title}
+            studentData={studentData}
+            exam={exam}
+            slotKey={slotKey}
+            maxSizeMB={maxSizeMB}
+            isTrial={isTrial}
+            onUploadSuccess={handleUploadSuccess}
+            closeDialog={() => setIsDialogOpen(false)}
+        />
       </DialogContent>
     </Dialog>
   );
