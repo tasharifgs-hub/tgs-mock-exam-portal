@@ -110,7 +110,7 @@ const UploadDialogContent = ({
                 console.error("[UPLOAD] Firebase Storage Error:", uploadError);
                 const errorMessage = `Upload failed: ${uploadError.code}. Check storage rules and file path.`;
                 setError(errorMessage);
-                setIsUploading(false);
+setIsUploading(false);
                 toast({ variant: "destructive", title: "Upload Failed", description: errorMessage });
             },
             () => {
@@ -525,6 +525,11 @@ export function ExamRoom({ exam }: { exam: Exam }) {
                         {studentData && (
                             <div className="text-sm rounded-md border p-4 space-y-2 bg-muted/50">
                                 <p><span className="font-semibold">Name:</span> {studentData.name}</p>
+                                <p><span className="font-semibold">Email:</span> {studentData.email}</p>
+                                <p><span className="font-semibold">Mobile:</span> {studentData.mobileNo}</p>
+                                <p><span className="font-semibold">TGS Reg ID:</span> {studentData.tgsRegistrationId}</p>
+                                <p><span className="font-semibold">TGS Unique ID:</span> {studentData.tgsUniqueId}</p>
+                                <p><span className="font-semibold">Roll Code:</span> {studentData.rollCode}</p>
                                 <p><span className="font-semibold">Roll No:</span> {studentData.rollNumber}</p>
                             </div>
                         )}
@@ -611,7 +616,7 @@ export function ExamRoom({ exam }: { exam: Exam }) {
                 slotKey="attendanceB"
                 maxSizeMB={2}
                 isDisabled={isSlotDisabled('attendanceB')}
-                isTrial={isTrial}
+isTrial={isTrial}
                 exam={exam}
             />
         </CardContent>
@@ -619,3 +624,5 @@ export function ExamRoom({ exam }: { exam: Exam }) {
     </div>
   );
 }
+
+    
