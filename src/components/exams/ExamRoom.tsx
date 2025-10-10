@@ -13,7 +13,7 @@ import { Badge } from '../ui/badge';
 import Countdown from './Countdown';
 import { Input } from '../ui/input';
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle, AlertDialogTrigger } from '../ui/alert-dialog';
-import { CheckCircle, Clock, FileDown, Loader2, Paperclip, Upload, UserRoundCheck, XCircle, FileCheck2 } from 'lucide-react';
+import { CheckCircle, Clock, FileDown, Loader2, Paperclip, Upload, UserRoundCheck, XCircle, FileCheck2, AlertTriangle } from 'lucide-react';
 import { Progress } from '../ui/progress';
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, DialogTrigger } from '../ui/dialog';
 import { Alert, AlertTitle, AlertDescription } from '../ui/alert';
@@ -49,6 +49,7 @@ const UploadDialogContent = ({
     const [error, setError] = useState<string | null>(null);
     const [isSuccess, setIsSuccess] = useState(false);
     const [uploadTask, setUploadTask] = useState<UploadTask | null>(null);
+    const [step, setStep] = useState<'confirm' | 'upload'>('confirm');
 
     const handleFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
         const selectedFile = e.target.files?.[0] || null;
@@ -126,7 +127,7 @@ const UploadDialogContent = ({
 
     if (isSuccess) {
         return (
-            <div className="flex flex-col items-center justify-center text-center space-y-4 h-48">
+            <div className="flex flex-col items-center justify-center text-center space-y-4 h-64">
                 <CheckCircle className="h-12 w-12 text-green-600" />
                 <p className="text-xl font-semibold">{isTrial ? "Practice Complete!" : "Upload Complete!"}</p>
                 <p className="text-muted-foreground">{isTrial ? "You have successfully practiced the upload steps." : "Your file has been submitted successfully."}</p>
@@ -137,7 +138,7 @@ const UploadDialogContent = ({
 
     if (isUploading) {
         return (
-            <div className="flex flex-col items-center justify-center text-center space-y-4 h-48">
+            <div className="flex flex-col items-center justify-center text-center space-y-4 h-64">
                 <Loader2 className="h-10 w-10 animate-spin text-primary" />
                 <p className="font-semibold">Uploading your file...</p>
                 <Progress value={progress} className="w-full" />
@@ -146,16 +147,38 @@ const UploadDialogContent = ({
         )
     }
 
+    if (step === 'confirm') {
+        return (
+            <div className="space-y-4 py-4">
+                <Alert variant="destructive">
+                    <AlertTriangle className="h-4 w-4" />
+                    <AlertTitle>Confirm Your Details</AlertTitle>
+                    <AlertDescription>
+                        Please verify that all your details are correct before proceeding. This is crucial for correct evaluation.
+                    </AlertDescription>
+                </Alert>
+                 {studentData && (
+                    <div className="text-sm rounded-md border p-4 space-y-2 bg-muted/50">
+                        <p><span className="font-semibold">Name:</span> {studentData.name}</p>
+                        <p><span className="font-semibold">Email:</span> {studentData.email}</p>
+                        <p><span className="font-semibold">Mobile:</span> {studentData.mobileNo}</p>
+                        <p><span className="font-semibold">TGS Reg ID:</span> {studentData.tgsRegistrationId}</p>
+                        <p><span className="font-semibold">TGS Unique ID:</span> {studentData.tgsUniqueId}</p>
+                        <p><span className="font-semibold">Roll Code:</span> {studentData.rollCode}</p>
+                        <p><span className="font-semibold">Roll No:</span> {studentData.rollNumber}</p>
+                    </div>
+                )}
+                <Button onClick={() => setStep('upload')} className="w-full">
+                    Confirm & Proceed
+                </Button>
+            </div>
+        )
+    }
+
     return (
         <div className="space-y-4 py-4">
-            <h3 className="font-semibold">Confirm Your Details</h3>
-            {studentData && (
-                <div className="text-sm rounded-md border p-4 space-y-2 bg-muted/50">
-                    <p><span className="font-semibold">Name:</span> {studentData.name}</p>
-                    <p><span className="font-semibold">Roll No:</span> {studentData.rollNumber}</p>
-                </div>
-            )}
-            {error && (
+            <h3 className="font-semibold">Step 2: Select and Upload Your File</h3>
+             {error && (
                 <Alert variant="destructive">
                     <AlertTitle>Error</AlertTitle>
                     <AlertDescription>{error}</AlertDescription>
@@ -174,10 +197,15 @@ const UploadDialogContent = ({
                 {file && <p className="text-xs text-muted-foreground">{file.name}</p>}
             </div>
 
-            <Button onClick={handleUploadSheet} disabled={!file || isUploading} className="w-full">
-                <Upload className="mr-2 h-4 w-4" />
-                Submit Sheet
-            </Button>
+            <div className="flex gap-2">
+                 <Button onClick={() => setStep('confirm')} variant="outline" className="w-1/2">
+                    Back
+                </Button>
+                <Button onClick={handleUploadSheet} disabled={!file || isUploading} className="w-1/2">
+                    <Upload className="mr-2 h-4 w-4" />
+                    Submit Sheet
+                </Button>
+            </div>
         </div>
     );
 };
@@ -256,7 +284,7 @@ const UploadWorkflowCard = ({
         <DialogHeader>
           <DialogTitle>Upload: {title}</DialogTitle>
           <DialogDescription>
-            Confirm your details, select your file, and submit.
+            Step 1: Confirm your details, then Step 2: Select your file and submit.
           </DialogDescription>
         </DialogHeader>
         
@@ -489,18 +517,14 @@ export function ExamRoom({ exam }: { exam: Exam }) {
                       </AlertDialogTrigger>
                       <AlertDialogContent>
                         <AlertDialogHeader>
-                          <AlertDialogTitle>Confirm Your Details</AlertDialogTitle>
+                          <AlertDialogTitle>Confirm Your Attendance</AlertDialogTitle>
                           <AlertDialogDescription>
-                            Confirm details before marking attendance. This is final.
+                            Confirming your attendance is final. Make sure your details are correct.
                           </AlertDialogDescription>
                         </AlertDialogHeader>
                         {studentData && (
                             <div className="text-sm rounded-md border p-4 space-y-2 bg-muted/50">
                                 <p><span className="font-semibold">Name:</span> {studentData.name}</p>
-                                <p><span className="font-semibold">Mobile:</span> {studentData.mobileNo}</p>
-                                <p><span className="font-semibold">TGS Reg ID:</span> {studentData.tgsRegistrationId}</p>
-                                <p><span className="font-semibold">TGS Unique ID:</span> {studentData.tgsUniqueId}</p>
-                                <p><span className="font-semibold">Roll Code:</span> {studentData.rollCode}</p>
                                 <p><span className="font-semibold">Roll No:</span> {studentData.rollNumber}</p>
                             </div>
                         )}
