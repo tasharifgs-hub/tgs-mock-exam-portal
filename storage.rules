@@ -2,16 +2,37 @@ rules_version = '2';
 service firebase.storage {
   match /b/{bucket}/o {
 
-    // Rule 1: Allow any authenticated user to read question papers.
-    // This will fix the stuck download.
-    match /question-papers/{paperId} {
-      allow read: if request.auth != null;
+    // Helper function to check if the user is authenticated
+    function isAuthenticated() {
+      return request.auth != null;
     }
 
-    // Rule 2: Allow a user to write (upload) ONLY to their own submissions folder.
-    // This will fix the stuck upload.
+    // Match files being uploaded to the 'submissions' path
     match /submissions/{examId}/{userId}/{fileName} {
-      allow write: if request.auth != null && request.auth.uid == userId;
+      // Define specific size limits based on the file's 'slotKey'
+      // The 'slotKey' is prefixed in the fileName, e.g., 'omr-myFile.pdf'
+      function isValidFileSize(fileRequestedName) {
+        return (fileRequestedName.matches('omr-.*') && request.resource.size <= 2 * 1024 * 1024) || // 2 MB
+               (fileRequestedName.matches('attendanceA-.*') && request.resource.size <= 2 * 1024 * 1024) || // 2 MB
+               (fileRequestedName.matches('attendanceB-.*') && request.resource.size <= 2 * 1024 * 1024) || // 2 MB
+               (fileRequestedName.matches('answer-.*') && request.resource.size <= 15 * 1024 * 1024); // 15 MB
+      }
+
+      // Allow write (upload) operations if:
+      // 1. The user is authenticated.
+      // 2. The 'userId' in the path matches the authenticated user's UID.
+      // 3. The file size is within the allowed limit for its type (checked by isValidFileSize function).
+      // 4. The file's content type is either an image or a PDF.
+      allow write: if isAuthenticated() &&
+                     request.auth.uid == userId &&
+                     isValidFileSize(fileName) &&
+                     (request.resource.contentType.matches('image/.*') ||
+                      request.resource.contentType == 'application/pdf');
+
+      // Allow read (download) operations if:
+      // 1. The user is authenticated.
+      // 2. The 'userId' in the path matches the authenticated user's UID.
+      allow read: if isAuthenticated() && request.auth.uid == userId;
     }
   }
 }
