@@ -587,7 +587,7 @@ export function ExamRoom({ exam }: { exam: Exam }) {
                 slotKey="attendanceB"
                 maxSizeMB={2}
                 isDisabled={isSlotDisabled('attendanceB')}
-isTrial={isTrial}
+                isTrial={isTrial}
                 exam={exam}
             />
         </CardContent>
