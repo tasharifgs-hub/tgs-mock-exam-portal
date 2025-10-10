@@ -110,7 +110,7 @@ const UploadDialogContent = ({
                 console.error("[UPLOAD] Firebase Storage Error:", uploadError);
                 const errorMessage = `Upload failed: ${uploadError.code}. Check storage rules and file path.`;
                 setError(errorMessage);
-setIsUploading(false);
+                setIsUploading(false); // This is the corrected placement
                 toast({ variant: "destructive", title: "Upload Failed", description: errorMessage });
             },
             () => {
@@ -624,5 +624,3 @@ isTrial={isTrial}
     </div>
   );
 }
-
-    
