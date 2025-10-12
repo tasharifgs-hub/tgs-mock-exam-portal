@@ -49,17 +49,10 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
   const isAuthenticated = !!user;
   const isVerified = !!studentData;
 
-  const baseSubjects = studentData?.subjects || defaultCompulsory;
+  const subjects = studentData?.subjects || defaultCompulsory;
   
   // This is the accurate check for whether the user has selected their optional subjects.
   const hasChosenOptionalSubjects = (studentData?.subjects.length ?? 0) > defaultCompulsory.length;
-
-  // For testing, we ensure the "TEST" subject is always present in the list of subjects used by the app.
-  const testExam = examSchedule.find(e => e.id === 'test-999');
-  const subjects = (testExam && !baseSubjects.includes(testExam.subject)) 
-    ? [...baseSubjects, testExam.subject] 
-    : baseSubjects;
-
 
   useEffect(() => {
     const unsubscribe = onAuthStateChanged(auth, async (firebaseUser: FirebaseUser | null) => {

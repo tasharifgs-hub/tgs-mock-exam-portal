@@ -40,18 +40,6 @@ const createExam = (id: string, name: string, code: string, date: string, startT
 };
 
 export const examSchedule: Exam[] = [
-    // TEST Exam for Full-Featured Testing
-    {
-        id: 'test-999',
-        name: 'TEST : 999',
-        subject: 'TEST : 999',
-        code: '999',
-        date: new Date().toISOString(),
-        startTime: 'Always Open',
-        endTime: 'Always Open',
-        durationMinutes: 525600, // One year in minutes
-        questionPaperUrl: `/path/to/test-999.pdf`,
-    },
     // Mock Trial
     {
         id: 'mock-trial',
