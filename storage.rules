@@ -1,5 +1,4 @@
 rules_version = '2';
-
 service firebase.storage {
   match /b/{bucket}/o {
 
@@ -12,7 +11,6 @@ service firebase.storage {
     match /submissions/{examId}/{userId}/{fileName} {
       // Define specific size limits based on the file's 'slotKey'
       // The 'slotKey' is prefixed in the fileName, e.g., 'omr-myFile.pdf'
-      // These keys must match the frontend 'slotKey' props exactly.
       function isValidFileSize(fileRequestedName) {
         return (fileRequestedName.matches('omr-.*') && request.resource.size <= 2 * 1024 * 1024) || // 2 MB
                (fileRequestedName.matches('attendanceA-.*') && request.resource.size <= 2 * 1024 * 1024) || // 2 MB
@@ -35,6 +33,12 @@ service firebase.storage {
       // 1. The user is authenticated.
       // 2. The 'userId' in the path matches the authenticated user's UID.
       allow read: if isAuthenticated() && request.auth.uid == userId;
+    }
+
+    // Match question papers, allowing any authenticated user to read them.
+    match /question-papers/{paperName} {
+      allow read: if isAuthenticated();
+      allow write: if false; // Nobody can write/overwrite question papers from the client-side.
     }
   }
 }
