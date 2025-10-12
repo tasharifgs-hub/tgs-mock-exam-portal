@@ -13,7 +13,7 @@ import { Input } from '@/components/ui/input';
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
 import { Terminal, UserCheck } from 'lucide-react';
 import { db } from '@/lib/firebase';
-import { doc, getDoc } from 'firebase/firestore';
+import { doc, getDoc, updateDoc } from 'firebase/firestore';
 import { Skeleton } from '@/components/ui/skeleton';
 
 const verificationSchema = z.object({
@@ -64,6 +64,12 @@ export default function VerifyPage() {
 
       if (docSnap.exists()) {
         const dbData = docSnap.data();
+
+        // CRITICAL SECURITY CHECK: Has this registration been claimed already?
+        if (dbData.isClaimed) {
+          setError('Verification failed. These registration details have already been linked to another account.');
+          return;
+        }
         
         if (
           dbData.examId === data.examId &&
@@ -79,6 +85,10 @@ export default function VerifyPage() {
             rollCode: data.rollCode,
             rollNumber: data.rollNumber,
           });
+
+          // CRITICAL SECURITY STEP: Mark the preregistered entry as claimed
+          await updateDoc(docRef, { isClaimed: true });
+
           router.push('/dashboard');
         } else {
           setError('Verification failed. The details do not match our preregistered records.');
