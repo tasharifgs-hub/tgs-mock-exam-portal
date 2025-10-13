@@ -308,14 +308,17 @@ export function ExamRoom({ exam }: { exam: Exam }) {
   const { studentData, completeTrial, markStudentAttendance } = useAuth();
   const [status, setStatus] = useState<ExamStatus>('Pending');
   const [isDownloading, setIsDownloading] = useState(false);
+  const [trialAttendanceMarked, setTrialAttendanceMarked] = useState(false);
   const { toast } = useToast();
 
   const isTrial = exam.id === 'mock-trial';
 
-  const attendanceMarked = useMemo(() => {
-    if (isTrial) return false; // Never show marked for trial
+  const realAttendanceMarked = useMemo(() => {
     return !!studentData?.attendance?.[exam.id];
-  }, [studentData, exam.id, isTrial]);
+  }, [studentData, exam.id]);
+
+  const attendanceMarked = isTrial ? trialAttendanceMarked : realAttendanceMarked;
+
 
   useEffect(() => {
     if (isTrial && studentData && !studentData.hasCompletedTrial) {
@@ -378,7 +381,8 @@ export function ExamRoom({ exam }: { exam: Exam }) {
   
   const handleMarkAttendance = async () => {
     if (isTrial) {
-        toast({ title: 'Trial Mode', description: 'Attendance marking is for practice.'});
+        setTrialAttendanceMarked(true);
+        toast({ title: 'Trial Attendance Marked!', description: 'Your practice attendance has been recorded.'});
         return;
     }
     if (!studentData) {
@@ -516,7 +520,7 @@ export function ExamRoom({ exam }: { exam: Exam }) {
                         <AlertDialogHeader>
                           <AlertDialogTitle>Confirm Your Attendance</AlertDialogTitle>
                           <AlertDialogDescription>
-                            Confirming your attendance is final. Make sure your details are correct.
+                            Confirming your attendance is final. Make sure your details are correct. This action is for the {(isTrial ? 'Trial' : 'Real')} exam.
                           </AlertDialogDescription>
                         </AlertDialogHeader>
                         {studentData && (
@@ -536,11 +540,6 @@ export function ExamRoom({ exam }: { exam: Exam }) {
                         </AlertDialogFooter>
                       </AlertDialogContent>
                     </AlertDialog>
-                )}
-                 {(isTrial && !attendanceMarked) && (
-                    <Button onClick={handleMarkAttendance} className="w-full">
-                        <UserRoundCheck className="mr-2 h-4 w-4" /> Mark Attendance (Trial)
-                    </Button>
                 )}
               </div>
                <div className="space-y-2">
@@ -564,13 +563,13 @@ export function ExamRoom({ exam }: { exam: Exam }) {
           </CardContent>
         </Card>
 
-        { (status === 'Finished' || (status === 'ExamOngoing' && !attendanceMarked && !isTrial)) &&
+        { (status === 'Finished' || (status === 'ExamOngoing' && !realAttendanceMarked && !isTrial)) &&
           <Card className="bg-destructive/10 border-destructive md:col-span-2">
             <CardHeader>
               <CardTitle className="flex items-center gap-2"><XCircle className="text-destructive"/> Important Alert</CardTitle>
               <CardDescription className="text-destructive">
                 {status === 'Finished' && "This exam has finished. Submissions are no longer accepted."}
-                {status === 'ExamOngoing' && !attendanceMarked && !isTrial && "You must mark your attendance. Your submission may not be considered valid otherwise."}
+                {status === 'ExamOngoing' && !realAttendanceMarked && !isTrial && "You must mark your attendance. Your submission may not be considered valid otherwise."}
               </CardDescription>
             </CardHeader>
           </Card>
