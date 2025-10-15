@@ -166,8 +166,8 @@ export default function InstructionsPage() {
             <div className="flex items-center gap-4">
                 <HelpCircle className="h-8 w-8 text-primary"/>
                 <div>
-                    <CardTitle>Instructions Categories</CardTitle>
-                    <CardDescription>Click on each category to expand and view the details.</CardDescription>
+                    <CardTitle>Important Rules</CardTitle>
+                    <CardDescription>Click on Each category and Read Every Rules , instrcution carefully then follow.</CardDescription>
                 </div>
             </div>
         </CardHeader>
