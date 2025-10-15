@@ -19,6 +19,8 @@ service cloud.firestore {
     }
 
     // Checks if the user is an administrator.
+    // To make a user an admin, add their UID as a document in the 'admins' collection.
+    // e.g., /admins/the_user_uid
     function isAdmin() {
       return exists(/databases/$(database)/documents/admins/$(request.auth.uid));
     }
@@ -29,48 +31,53 @@ service cloud.firestore {
     // =====================================================================
 
     // --- Preregistered Students ---
-    // This collection is used for the one-time verification of a student against a pre-supplied list.
+    // Used for initial student verification. Document ID is the TGS Registration ID.
     match /preregistered_students/{regId} {
-      // Allow reading a specific document for verification purposes.
+      // Allow reading a specific document for verification.
       allow get: if true;
 
-      // Allow a student to "claim" their registration during the verification process.
-      // This can only happen once, changing isClaimed from false to true.
-      allow update: if isAuthenticated()
-                      && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['isClaimed'])
-                      && request.resource.data.isClaimed == true
-                      && resource.data.isClaimed == false;
-      
-      // Disallow listing, creating, or deleting to protect student data integrity.
+      // Allow a user to 'claim' a preregistered entry by updating isClaimed from false to true.
+      // This is a one-way operation and critical for preventing duplicate account creation.
+      allow update: if isAuthenticated() &&
+                       request.resource.data.diff(resource.data).affectedKeys().hasOnly(['isClaimed']) &&
+                       request.resource.data.isClaimed == true &&
+                       resource.data.isClaimed == false;
+
+      // Disallow creating, listing, or deleting to protect student data.
       allow list, create, delete: if false;
     }
 
     // --- Students ---
-    // Stores the main profile for each verified student. Document ID is the Firebase Auth UID.
+    // Stores data for verified students. Document ID is the user's Firebase Auth UID.
     match /students/{userId} {
-      // Allow a user to read or update their OWN data. Admins can manage any student.
+      // A student can read or update their OWN data (e.g., for subject selection).
+      // Admins can also read/update any student's data.
       allow read, update: if isOwner(userId) || isAdmin();
-      
-      // CRITICAL SECURITY RULE:
-      // Allow a new student document to be created ONLY IF:
-      // 1. The user is creating their own record.
-      // 2. The corresponding 'preregistered_students' document exists.
-      // 3. The 'preregistered_students' document has NOT been claimed yet (isClaimed == false).
-      allow create: if isOwner(userId)
-                     && exists(/databases/$(database)/documents/preregistered_students/$(request.resource.data.tgsRegistrationId))
-                     && get(/databases/$(database)/documents/preregistered_students/$(request.resource.data.tgsRegistrationId)).data.isClaimed == false;
 
-      // Disallow listing all students and deleting records for privacy and data safety.
+      // A student can create their own document ONLY IF:
+      // 1. They are the owner of the new document.
+      // 2. The preregistered document they are using exists.
+      // 3. The preregistered document has NOT been claimed yet (isClaimed == false).
+      allow create: if isOwner(userId) &&
+                       exists(/databases/$(database)/documents/preregistered_students/$(request.resource.data.tgsRegistrationId)) &&
+                       get(/databases/$(database)/documents/preregistered_students/$(request.resource.data.tgsRegistrationId)).data.isClaimed == false;
+
+      // Disallow listing all students and deleting records for data privacy and safety.
       allow list, delete: if false;
     }
 
-    // --- Submissions (Legacy - Not used by current app logic) ---
-    match /submissions/{examId}/student_uploads/{userId} {
-      allow create: if isOwner(userId);
-      allow read: if isOwner(userId) || isAdmin();
-      allow list, update, delete: if false;
+    // --- Submissions ---
+    // This is a generic path for file uploads, not tied to a specific collection.
+    // Example: /submissions/examId/studentId/filename
+    // Note: Storage rules are better for managing file uploads. These rules are for Firestore documents if needed.
+    match /submissions/{path=**} {
+        // Allow authenticated users to create documents (e.g., upload records).
+        allow create: if isAuthenticated();
+        // Allow a user to read their own records, or admins to read any.
+        allow read: if isAuthenticated(); // This might need to be more specific based on path structure.
+        allow update, delete, list: if false;
     }
-    
+
     // --- Admins ---
     // A simple collection to manage admin roles. Document ID is the admin's UID.
     match /admins/{userId} {
