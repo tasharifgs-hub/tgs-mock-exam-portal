@@ -4,13 +4,14 @@ import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import { cn } from '@/lib/utils';
 import { Button } from '@/components/ui/button';
-import { BookOpen, ClipboardCheck, LayoutDashboard } from 'lucide-react';
+import { BookOpen, ClipboardCheck, LayoutDashboard, HelpCircle } from 'lucide-react';
 import { useAuth } from '@/hooks/useAuth';
 
 const navItems = [
   { href: '/dashboard', label: 'Dashboard', icon: LayoutDashboard },
   { href: '/dashboard/subjects', label: 'Subjects', icon: BookOpen },
   { href: '/dashboard/exams', label: 'Exams', icon: ClipboardCheck },
+  { href: '/dashboard/instructions', label: 'Instructions', icon: HelpCircle },
 ];
 
 export function Sidebar() {
