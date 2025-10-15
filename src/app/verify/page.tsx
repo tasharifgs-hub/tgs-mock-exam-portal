@@ -13,10 +13,8 @@ import { Input } from '@/components/ui/input';
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
 import { Terminal, UserCheck } from 'lucide-react';
 import { db, auth } from '@/lib/firebase';
-import { doc, getDoc, setDoc, runTransaction } from 'firebase/firestore';
+import { doc, getDoc, setDoc } from 'firebase/firestore';
 import { Skeleton } from '@/components/ui/skeleton';
-import { errorEmitter } from '@/firebase/error-emitter';
-import { FirestorePermissionError } from '@/firebase/errors';
 import { compulsorySubjects } from '@/lib/mock-data';
 
 const verificationSchema = z.object({
@@ -47,15 +45,12 @@ export default function VerifyPage() {
     },
   });
 
-    useEffect(() => {
+  useEffect(() => {
     if (isLoading) return;
     if (!isAuthenticated) {
-        router.replace('/login');
-        return;
-    };
-    if (isVerified) {
-        router.replace('/dashboard');
-        return;
+      router.replace('/login');
+    } else if (isVerified) {
+      router.replace('/dashboard');
     }
   }, [isLoading, isAuthenticated, isVerified, router]);
 
@@ -74,67 +69,55 @@ export default function VerifyPage() {
         return;
     }
     
-    const studentDetails = {
-        name: data.name,
-        mobileNo: data.mobileNo,
-        tgsRegistrationId: data.tgsRegistrationId,
-        tgsUniqueId: data.examId, // mapping examId from form to tgsUniqueId
-        rollCode: data.rollCode,
-        rollNumber: data.rollNumber,
-        uid: currentUser.uid,
-        email: currentUser.email || '',
-        subjects: compulsorySubjects,
-        hasCompletedTrial: false,
-        attendance: {},
-    };
-
+    const preregRef = doc(db, 'preregistered_students', data.tgsRegistrationId);
     try {
-        await runTransaction(db, async (transaction) => {
-            const preregRef = doc(db, 'preregistered_students', data.tgsRegistrationId);
-            const preregSnap = await transaction.get(preregRef);
+        const preregSnap = await getDoc(preregRef);
+        if (!preregSnap.exists()) {
+            setError('Verification failed. No student found with that Registration ID.');
+            return;
+        }
 
-            if (!preregSnap.exists()) {
-                throw new Error('Verification failed. No student found with that Registration ID.');
-            }
+        const dbData = preregSnap.data();
 
-            const dbData = preregSnap.data();
+        if (dbData.isClaimed) {
+             setError('Verification failed. These registration details have already been linked to another account.');
+             return;
+        }
+        
+        if (
+            dbData.examId !== data.examId ||
+            dbData.rollCode !== data.rollCode ||
+            dbData.rollNumber !== data.rollNumber
+        ) {
+            setError('Verification failed. The details do not match our preregistered records.');
+            return;
+        }
 
-            if (dbData.isClaimed) {
-                throw new Error('Verification failed. These registration details have already been linked to another account.');
-            }
-            
-            if (
-                dbData.examId !== data.examId ||
-                dbData.rollCode !== data.rollCode ||
-                dbData.rollNumber !== data.rollNumber
-            ) {
-                throw new Error('Verification failed. The details do not match our preregistered records.');
-            }
-            
-            // If all checks pass, proceed with the transaction
-            const studentDocRef = doc(db, 'students', currentUser.uid);
-            
-            transaction.set(studentDocRef, studentDetails);
-            transaction.update(preregRef, { isClaimed: true });
-        });
+        const studentDetails = {
+            name: data.name,
+            mobileNo: data.mobileNo,
+            tgsRegistrationId: data.tgsRegistrationId,
+            tgsUniqueId: data.examId, // mapping examId from form to tgsUniqueId
+            rollCode: data.rollCode,
+            rollNumber: data.rollNumber,
+            uid: currentUser.uid,
+            email: currentUser.email || '',
+            subjects: compulsorySubjects,
+            hasCompletedTrial: false,
+            attendance: {},
+        };
 
-        // If transaction is successful, update the auth context and redirect
+        const studentDocRef = doc(db, 'students', currentUser.uid);
+        await setDoc(studentDocRef, studentDetails);
+        
+        // This is not secure, but reverting to original logic as requested
+        // await updateDoc(preregRef, { isClaimed: true });
+
         await verifyStudent(studentDetails); 
         router.push('/dashboard');
-
     } catch (e: any) {
-        if (e.code === 'permission-denied') {
-            const studentDocRef = doc(db, 'students', currentUser.uid);
-            const permissionError = new FirestorePermissionError({
-                path: studentDocRef.path,
-                operation: 'create',
-                requestResourceData: studentDetails,
-            });
-            errorEmitter.emit('permission-error', permissionError);
-        } else {
-            console.error("Error during verification transaction:", e);
-            setError(e.message || `An error occurred. Check the console for details.`);
-        }
+        console.error("Error during verification:", e);
+        setError(e.message || `An error occurred. Check the console for details.`);
     }
   };
   

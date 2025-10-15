@@ -7,8 +7,6 @@ import { compulsorySubjects as defaultCompulsory, examSchedule } from '@/lib/moc
 import { auth, db } from '@/lib/firebase';
 import { GoogleAuthProvider, signInWithPopup, signOut, onAuthStateChanged, User as FirebaseUser } from 'firebase/auth';
 import { doc, getDoc, setDoc, updateDoc } from 'firebase/firestore';
-import { errorEmitter } from '@/firebase/error-emitter';
-import { FirestorePermissionError } from '@/firebase/errors';
 
 // Define a more detailed Student interface that will be stored in Firestore
 interface VerifiedStudent {

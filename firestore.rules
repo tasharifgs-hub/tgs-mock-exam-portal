@@ -33,18 +33,10 @@ service cloud.firestore {
     // --- Preregistered Students ---
     // Used for initial student verification. Document ID is the TGS Registration ID.
     match /preregistered_students/{regId} {
-      // Allow reading a specific document for verification.
+      // Allow a specific document to be read by anyone for verification.
       allow get: if true;
-
-      // Allow a user to 'claim' a preregistered entry by updating isClaimed from false to true.
-      // This is a one-way operation and critical for preventing duplicate account creation.
-      allow update: if isAuthenticated() &&
-                       request.resource.data.diff(resource.data).affectedKeys().hasOnly(['isClaimed']) &&
-                       request.resource.data.isClaimed == true &&
-                       resource.data.isClaimed == false;
-
-      // Disallow creating, listing, or deleting to protect student data.
-      allow list, create, delete: if false;
+      // Disallow listing, writing, or deleting to protect student data.
+      allow list, write, delete: if false;
     }
 
     // --- Students ---
@@ -53,29 +45,30 @@ service cloud.firestore {
       // A student can read or update their OWN data (e.g., for subject selection).
       // Admins can also read/update any student's data.
       allow read, update: if isOwner(userId) || isAdmin();
-
-      // A student can create their own document ONLY IF:
-      // 1. They are the owner of the new document.
-      // 2. The preregistered document they are using exists.
-      // 3. The preregistered document has NOT been claimed yet (isClaimed == false).
-      allow create: if isOwner(userId) &&
-                       exists(/databases/$(database)/documents/preregistered_students/$(request.resource.data.tgsRegistrationId)) &&
-                       get(/databases/$(database)/documents/preregistered_students/$(request.resource.data.tgsRegistrationId)).data.isClaimed == false;
-
+      // A student can create their own document upon successful verification.
+      allow create: if isOwner(userId);
       // Disallow listing all students and deleting records for data privacy and safety.
       allow list, delete: if false;
     }
 
     // --- Submissions ---
-    // This is a generic path for file uploads, not tied to a specific collection.
-    // Example: /submissions/examId/studentId/filename
-    // Note: Storage rules are better for managing file uploads. These rules are for Firestore documents if needed.
-    match /submissions/{path=**} {
-        // Allow authenticated users to create documents (e.g., upload records).
-        allow create: if isAuthenticated();
-        // Allow a user to read their own records, or admins to read any.
-        allow read: if isAuthenticated(); // This might need to be more specific based on path structure.
-        allow update, delete, list: if false;
+    // Stores attendance and answer sheet uploads for each exam.
+    // Path: /submissions/{examId}/student_uploads/{userId}
+    match /submissions/{examId}/student_uploads/{userId} {
+      // A student can only create their OWN submission document for an exam.
+      allow create: if isOwner(userId);
+      // A student can read their own submission. Admins can view any submission.
+      allow read: if isOwner(userId) || isAdmin();
+      // Disallow listing all submissions for an exam and deleting/updating them.
+      allow list, update, delete: if false;
+    }
+
+    // --- AI Notification Preferences ---
+    // Stores user preferences for AI-scheduled notifications.
+    match /notification_preferences/{userId} {
+      // A user can only read and write their own notification settings.
+      allow read, write: if isOwner(userId);
+      allow list, delete: if false; // Disallow others from seeing or changing preferences.
     }
 
     // --- Admins ---
