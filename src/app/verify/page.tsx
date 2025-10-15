@@ -1,4 +1,3 @@
-
 'use client';
 
 import { useState, useEffect } from 'react';
@@ -49,8 +48,14 @@ export default function VerifyPage() {
 
   useEffect(() => {
     if (isLoading) return;
-    if (!isAuthenticated) router.replace('/login');
-    if (isVerified) router.replace('/dashboard');
+    if (!isAuthenticated) {
+        router.replace('/login');
+        return;
+    };
+    if (isVerified) {
+        router.replace('/dashboard');
+        return;
+    }
   }, [isLoading, isAuthenticated, isVerified, router]);
 
   useEffect(() => {
@@ -263,5 +268,3 @@ export default function VerifyPage() {
     </main>
   );
 }
-
-    

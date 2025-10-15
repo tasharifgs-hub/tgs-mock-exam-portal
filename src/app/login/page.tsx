@@ -9,21 +9,41 @@ import { useEffect, useState } from 'react';
 import { Loader2 } from 'lucide-react';
 
 export default function LoginPage() {
-  const { login, isAuthenticated, isVerified } = useAuth();
+  const { login, isAuthenticated, isVerified, isLoading } = useAuth();
   const router = useRouter();
   const [isLoggingIn, setIsLoggingIn] = useState(false);
 
   useEffect(() => {
-    if (isAuthenticated) {
+    if (!isLoading && isAuthenticated) {
       router.push(isVerified ? '/dashboard' : '/verify');
     }
-  }, [isAuthenticated, isVerified, router]);
+  }, [isAuthenticated, isVerified, router, isLoading]);
 
   const handleLogin = async () => {
     setIsLoggingIn(true);
-    await login();
-    // No need to setIsLoggingIn(false) because the useEffect will trigger a redirect
+    try {
+        await login();
+    } catch (error) {
+        console.error("Login failed", error);
+        setIsLoggingIn(false);
+    }
+    // The useEffect will handle the redirect on successful login.
   };
+
+  if(isLoading || isAuthenticated) {
+    return (
+        <div className="flex h-screen w-full items-center justify-center bg-background">
+           <div className="flex items-center space-x-4">
+                <Skeleton className="h-12 w-12 rounded-full" />
+                <div className="space-y-2">
+                    <Skeleton className="h-4 w-[250px]" />
+                    <Skeleton className="h-4 w-[200px]" />
+                    <p className="text-sm text-muted-foreground">Checking authentication status...</p>
+                </div>
+            </div>
+        </div>
+      );
+  }
 
   return (
     <main className="flex min-h-screen w-full items-center justify-center bg-background p-4">
