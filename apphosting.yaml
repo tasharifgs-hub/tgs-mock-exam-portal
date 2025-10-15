@@ -1,6 +1,9 @@
 # Settings to manage and configure a Firebase App Hosting backend.
 # https://firebase.google.com/docs/app-hosting/configure
-buildConfig:
-  buildCommand: npm run build
+
+# By omitting 'buildConfig' and 'runConfig', App Hosting automatically
+# detects the framework, installs dependencies, and runs build/start commands.
 runConfig:
   startCommand: npm run start
+buildConfig:
+  buildCommand: npm run build
