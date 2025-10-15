@@ -122,8 +122,15 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
     };
 
     const studentDocRef = doc(db, 'students', auth.currentUser.uid);
-    await setDoc(studentDocRef, newStudentData);
-    setStudentData(newStudentData); // Update state immediately
+    try {
+        await setDoc(studentDocRef, newStudentData);
+        setStudentData(newStudentData); // Update state immediately
+    } catch(e) {
+        console.error('Error in verifyStudent:', e);
+        // This is where we would ideally create and emit a contextual error
+        // For now, re-throwing allows the calling component to handle it.
+        throw e;
+    }
   };
   
   const setSubjects = async (newSubjects: string[]) => {

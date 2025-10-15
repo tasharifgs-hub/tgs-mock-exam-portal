@@ -58,14 +58,18 @@ export default function VerifyPage() {
 
   const onSubmit: SubmitHandler<VerificationFormValues> = async (data) => {
     setError(null);
+    if (!user) {
+        setError('You must be logged in to verify.');
+        return;
+    }
+    
     try {
-      const docRef = doc(db, 'preregistered_students', data.tgsRegistrationId);
-      const docSnap = await getDoc(docRef);
+      const preregRef = doc(db, 'preregistered_students', data.tgsRegistrationId);
+      const preregSnap = await getDoc(preregRef);
 
-      if (docSnap.exists()) {
-        const dbData = docSnap.data();
+      if (preregSnap.exists()) {
+        const dbData = preregSnap.data();
 
-        // CRITICAL SECURITY CHECK: Has this registration been claimed already?
         if (dbData.isClaimed) {
           setError('Verification failed. These registration details have already been linked to another account.');
           return;
@@ -76,18 +80,20 @@ export default function VerifyPage() {
           dbData.rollCode === data.rollCode &&
           dbData.rollNumber === data.rollNumber
         ) {
-          // Preregistered data matches, now save it to the students collection
-          await verifyStudent({
+          const studentDetails = {
             name: data.name,
             mobileNo: data.mobileNo,
             tgsRegistrationId: data.tgsRegistrationId,
-            tgsUniqueId: data.examId, // Pass examId as tgsUniqueId
+            tgsUniqueId: data.examId,
             rollCode: data.rollCode,
             rollNumber: data.rollNumber,
-          });
-
-          // CRITICAL SECURITY STEP: Mark the preregistered entry as claimed
-          await updateDoc(docRef, { isClaimed: true });
+          };
+          
+          // This will now throw a contextual error on failure which is handled by the AuthProvider
+          await verifyStudent(studentDetails); 
+          
+          // We still need to mark the account as claimed
+          await updateDoc(preregRef, { isClaimed: true });
 
           router.push('/dashboard');
         } else {
@@ -96,9 +102,13 @@ export default function VerifyPage() {
       } else {
         setError('Verification failed. No student found with that Registration ID.');
       }
-    } catch (e) {
-      console.error("Error verifying student:", e);
-      setError('An error occurred during verification. Please check your connection and try again.');
+    } catch (e: any) {
+        // Generic errors are still caught and displayed locally. 
+        // Firebase permission errors are now handled by the AuthContext and will show in the dev overlay.
+        console.error("Error during verification flow:", e);
+        if (e.name !== 'FirestorePermissionError') { // Don't show toast for permission errors
+             setError(`An error occurred: ${e.message}. Check the console for details.`);
+        }
     }
   };
   
