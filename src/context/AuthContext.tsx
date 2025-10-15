@@ -7,6 +7,8 @@ import { compulsorySubjects as defaultCompulsory, examSchedule } from '@/lib/moc
 import { auth, db } from '@/lib/firebase';
 import { GoogleAuthProvider, signInWithPopup, signOut, onAuthStateChanged, User as FirebaseUser } from 'firebase/auth';
 import { doc, getDoc, setDoc, updateDoc } from 'firebase/firestore';
+import { errorEmitter } from '@/firebase/error-emitter';
+import { FirestorePermissionError } from '@/firebase/errors';
 
 // Define a more detailed Student interface that will be stored in Firestore
 interface VerifiedStudent {
@@ -122,15 +124,10 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
     };
 
     const studentDocRef = doc(db, 'students', auth.currentUser.uid);
-    try {
-        await setDoc(studentDocRef, newStudentData);
-        setStudentData(newStudentData); // Update state immediately
-    } catch(e) {
-        console.error('Error in verifyStudent:', e);
-        // This is where we would ideally create and emit a contextual error
-        // For now, re-throwing allows the calling component to handle it.
-        throw e;
-    }
+    // DO NOT wrap in a try/catch. Let the error propagate to the component.
+    // The component will catch it and create a contextual error.
+    await setDoc(studentDocRef, newStudentData);
+    setStudentData(newStudentData); // Update state immediately
   };
   
   const setSubjects = async (newSubjects: string[]) => {

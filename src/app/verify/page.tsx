@@ -15,6 +15,8 @@ import { Terminal, UserCheck } from 'lucide-react';
 import { db } from '@/lib/firebase';
 import { doc, getDoc, updateDoc } from 'firebase/firestore';
 import { Skeleton } from '@/components/ui/skeleton';
+import { errorEmitter } from '@/firebase/error-emitter';
+import { FirestorePermissionError } from '@/firebase/errors';
 
 const verificationSchema = z.object({
   tgsRegistrationId: z.string().min(1, 'TGS Registration ID is required'),
@@ -89,7 +91,6 @@ export default function VerifyPage() {
             rollNumber: data.rollNumber,
           };
           
-          // This will now throw a contextual error on failure which is handled by the AuthProvider
           await verifyStudent(studentDetails); 
           
           // We still need to mark the account as claimed
@@ -103,11 +104,22 @@ export default function VerifyPage() {
         setError('Verification failed. No student found with that Registration ID.');
       }
     } catch (e: any) {
-        // Generic errors are still caught and displayed locally. 
-        // Firebase permission errors are now handled by the AuthContext and will show in the dev overlay.
-        console.error("Error during verification flow:", e);
-        if (e.name !== 'FirestorePermissionError') { // Don't show toast for permission errors
-             setError(`An error occurred: ${e.message}. Check the console for details.`);
+        if (e.code === 'permission-denied') {
+            const studentDocRef = doc(db, 'students', user.uid);
+            const permissionError = new FirestorePermissionError({
+                path: studentDocRef.path,
+                operation: 'create',
+                requestResourceData: {
+                    name: data.name,
+                    mobileNo: data.mobileNo,
+                    tgsRegistrationId: data.tgsRegistrationId,
+                    // ... include other relevant fields
+                },
+            });
+            errorEmitter.emit('permission-error', permissionError);
+        } else {
+            console.error("Error during verification flow:", e);
+            setError(`An error occurred: ${e.message}. Check the console for details.`);
         }
     }
   };
