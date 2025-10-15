@@ -4,7 +4,7 @@ import Link from 'next/link';
 import { useAuth } from '@/hooks/useAuth';
 import { Card, CardHeader, CardTitle, CardDescription, CardContent } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
-import { ArrowRight, BookOpen, ClipboardCheck, UserCheck, TestTube, CheckCircle } from 'lucide-react';
+import { ArrowRight, BookOpen, ClipboardCheck, UserCheck, TestTube, CheckCircle, HelpCircle } from 'lucide-react';
 import { examSchedule, compulsorySubjects } from '@/lib/mock-data';
 
 export default function DashboardPage() {
@@ -30,6 +30,14 @@ export default function DashboardPage() {
       href: '/dashboard/exams',
       icon: ClipboardCheck,
       cta: 'Go to Exams',
+      completed: false,
+    },
+    {
+      title: 'View Instructions',
+      description: 'Read all exam rules and instructions carefully before you begin.',
+      href: '/dashboard/instructions',
+      icon: HelpCircle,
+      cta: 'Read Instructions',
       completed: false,
     },
   ];
