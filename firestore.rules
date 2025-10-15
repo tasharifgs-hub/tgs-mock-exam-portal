@@ -33,15 +33,14 @@ service cloud.firestore {
     // --- Preregistered Students ---
     // Used for initial student verification. Document ID is the TGS Registration ID.
     match /preregistered_students/{regId} {
-      allow get: if true;
-
-      // Allow an authenticated user to update 'isClaimed' from false to true.
-      // This is the "claiming" action. No other fields can be changed.
-      allow update: if isAuthenticated() &&
-                       request.resource.data.isClaimed == true &&
-                       resource.data.isClaimed == false &&
-                       request.resource.data.diff(resource.data).affectedKeys().hasOnly(['isClaimed']);
-
+      // Allow reading for verification purposes.
+      allow get: if isAuthenticated();
+      // Allow a one-time update to claim the registration.
+      // This can only be done to change isClaimed from false to true.
+      allow update: if isAuthenticated()
+                    && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['isClaimed'])
+                    && request.resource.data.isClaimed == true
+                    && resource.data.isClaimed == false;
       // Disallow listing, creating, or deleting to protect student data.
       allow list, create, delete: if false;
     }
@@ -52,30 +51,21 @@ service cloud.firestore {
       // A student can read or update their OWN data (e.g., for subject selection).
       // Admins can also read/update any student's data.
       allow read, update: if isOwner(userId) || isAdmin();
-
-      // A student can create their own document ONLY if the corresponding
-      // pre-registered entry has NOT been claimed yet.
-      allow create: if isOwner(userId) &&
-                       exists(/databases/$(database)/documents/preregistered_students/$(request.resource.data.tgsRegistrationId)) &&
-                       get(/databases/$(database)/documents/preregistered_students/$(request.resource.data.tgsRegistrationId)).data.isClaimed == false;
+      
+      // A student can create their own document ONLY if they are claiming an unclaimed pre-registration.
+      allow create: if isOwner(userId)
+                    && exists(/databases/$(database)/documents/preregistered_students/$(request.resource.data.tgsRegistrationId))
+                    && get(/databases/$(database)/documents/preregistered_students/$(request.resource.data.tgsRegistrationId)).data.isClaimed == false;
 
       // Disallow listing all students and deleting records for data privacy and safety.
       allow list, delete: if false;
     }
 
     // --- Submissions ---
-    // DEPRECATED: This path is no longer used for storage submissions.
-    // Kept for legacy data, but new data should use Firebase Storage rules.
+    // This collection is no longer used for uploads. Refer to Firebase Storage rules.
+    // However, keeping rules can prevent accidental creation.
     match /submissions/{examId}/student_uploads/{userId} {
-        allow read, write: if false;
-    }
-
-    // --- AI Notification Preferences ---
-    // Stores user preferences for AI-scheduled notifications.
-    match /notification_preferences/{userId} {
-      // A user can only read and write their own notification settings.
-      allow read, write: if isOwner(userId);
-      allow list, delete: if false; // Disallow others from seeing or changing preferences.
+       allow read, write: if false;
     }
 
     // --- Admins ---
