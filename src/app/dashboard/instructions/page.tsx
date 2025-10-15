@@ -176,7 +176,7 @@ export default function InstructionsPage() {
                 {instructionData.map((item) => (
                      <AccordionItem value={item.id} key={item.id}>
                         <AccordionTrigger className="text-left font-semibold">{item.title}</AccordionTrigger>
-                        <AccordionContent className="text-base text-muted-foreground whitespace-pre-line">
+                        <AccordionContent className="text-base text-destructive whitespace-pre-line">
                             {item.content}
                         </AccordionContent>
                     </AccordionItem>
