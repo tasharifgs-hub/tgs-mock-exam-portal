@@ -35,7 +35,7 @@ interface AuthContextType {
   hasChosenOptionalSubjects: boolean;
   login: () => Promise<void>;
   logout: () => Promise<void>;
-  verifyStudent: (studentData: Omit<VerifiedStudent, 'subjects' | 'email' | 'uid' | 'hasCompletedTrial' | 'attendance'>) => Promise<void>;
+  verifyStudent: (studentData: VerifiedStudent) => Promise<void>;
   setSubjects: (subjects: string[]) => void;
   completeTrial: () => Promise<void>;
   markStudentAttendance: (examId: string) => Promise<void>;
@@ -111,23 +111,9 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
     }
   };
 
-  const verifyStudent = async (verificationData: Omit<VerifiedStudent, 'subjects' | 'email' | 'uid' | 'hasCompletedTrial' | 'attendance'>) => {
+  const verifyStudent = async (newStudentData: VerifiedStudent) => {
     if (!auth.currentUser) throw new Error("User not authenticated.");
-
-    const newStudentData: VerifiedStudent = {
-      ...verificationData,
-      uid: auth.currentUser.uid,
-      email: auth.currentUser.email || '',
-      subjects: defaultCompulsory,
-      hasCompletedTrial: false,
-      attendance: {},
-    };
-
-    const studentDocRef = doc(db, 'students', auth.currentUser.uid);
-    // DO NOT wrap in a try/catch. Let the error propagate to the component.
-    // The component will catch it and create a contextual error.
-    await setDoc(studentDocRef, newStudentData);
-    setStudentData(newStudentData); // Update state immediately
+    setStudentData(newStudentData);
   };
   
   const setSubjects = async (newSubjects: string[]) => {
