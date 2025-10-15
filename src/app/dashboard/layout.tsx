@@ -6,6 +6,7 @@ import { useEffect } from 'react';
 import { Header } from '@/components/layout/Header';
 import { Sidebar } from '@/components/layout/Sidebar';
 import { Skeleton } from '@/components/ui/skeleton';
+import { MobileNav } from '@/components/layout/MobileNav';
 
 export default function DashboardLayout({ children }: { children: React.ReactNode }) {
   const { isAuthenticated, isVerified, isLoading } = useAuth();
@@ -42,7 +43,8 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
       <Sidebar />
       <div className="flex flex-1 flex-col">
         <Header />
-        <main className="flex-1 p-4 md:p-6 lg:p-8">{children}</main>
+        <main className="flex-1 p-4 md:p-6 lg:p-8 pb-20 md:pb-8">{children}</main>
+        <MobileNav />
       </div>
     </div>
   );
