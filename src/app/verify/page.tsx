@@ -1,3 +1,4 @@
+
 'use client';
 
 import { useState, useEffect } from 'react';
@@ -12,7 +13,7 @@ import { Form, FormControl, FormField, FormItem, FormLabel, FormMessage } from '
 import { Input } from '@/components/ui/input';
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
 import { Terminal, UserCheck } from 'lucide-react';
-import { db } from '@/lib/firebase';
+import { db, auth } from '@/lib/firebase';
 import { doc, getDoc, updateDoc } from 'firebase/firestore';
 import { Skeleton } from '@/components/ui/skeleton';
 import { errorEmitter } from '@/firebase/error-emitter';
@@ -60,7 +61,8 @@ export default function VerifyPage() {
 
   const onSubmit: SubmitHandler<VerificationFormValues> = async (data) => {
     setError(null);
-    if (!user) {
+    const currentUser = auth.currentUser;
+    if (!currentUser) {
         setError('You must be logged in to verify.');
         return;
     }
@@ -93,8 +95,8 @@ export default function VerifyPage() {
           
           await verifyStudent(studentDetails); 
           
-          // We still need to mark the account as claimed
-          await updateDoc(preregRef, { isClaimed: true });
+          const claimedPreregRef = doc(db, 'preregistered_students', data.tgsRegistrationId);
+          await updateDoc(claimedPreregRef, { isClaimed: true });
 
           router.push('/dashboard');
         } else {
@@ -105,7 +107,7 @@ export default function VerifyPage() {
       }
     } catch (e: any) {
         if (e.code === 'permission-denied') {
-            const studentDocRef = doc(db, 'students', user.uid);
+            const studentDocRef = doc(db, 'students', currentUser.uid);
             const permissionError = new FirestorePermissionError({
                 path: studentDocRef.path,
                 operation: 'create',
@@ -113,7 +115,14 @@ export default function VerifyPage() {
                     name: data.name,
                     mobileNo: data.mobileNo,
                     tgsRegistrationId: data.tgsRegistrationId,
-                    // ... include other relevant fields
+                    tgsUniqueId: data.examId,
+                    rollCode: data.rollCode,
+                    rollNumber: data.rollNumber,
+                    uid: currentUser.uid,
+                    email: currentUser.email,
+                    subjects: [],
+                    hasCompletedTrial: false,
+                    attendance: {},
                 },
             });
             errorEmitter.emit('permission-error', permissionError);
@@ -254,3 +263,5 @@ export default function VerifyPage() {
     </main>
   );
 }
+
+    
