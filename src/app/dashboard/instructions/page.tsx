@@ -167,7 +167,7 @@ export default function InstructionsPage() {
                 <HelpCircle className="h-8 w-8 text-primary"/>
                 <div>
                     <CardTitle>Important Rules</CardTitle>
-                    <CardDescription>Click on Each category and Read Every Rules , instrcution carefully then follow.</CardDescription>
+                    <CardDescription>Click on Each category and Read Every Rules , instructions carefully then follow.</CardDescription>
                 </div>
             </div>
         </CardHeader>

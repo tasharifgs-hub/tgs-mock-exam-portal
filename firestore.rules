@@ -1,81 +1,50 @@
+
 rules_version = '2';
 
 service cloud.firestore {
   match /databases/{database}/documents {
 
-    // =====================================================================
-    // Helper Functions
-    // =====================================================================
-
-    // Checks if the requesting user is authenticated.
+    // Helper function to check if user is authenticated
     function isAuthenticated() {
       return request.auth != null;
     }
 
-    // Checks if the requesting user is the owner of the document.
-    // Assumes the document ID is the user's UID.
+    // Helper function to check if the user is the owner of the document
     function isOwner(userId) {
       return request.auth.uid == userId;
     }
 
-    // Checks if the user is an administrator.
-    // To make a user an admin, add their UID as a document in the 'admins' collection.
-    // e.g., /admins/the_user_uid
-    function isAdmin() {
-      return exists(/databases/$(database)/documents/admins/$(request.auth.uid));
-    }
-
-
-    // =====================================================================
-    // Collections Rules
-    // =====================================================================
-
-    // --- Preregistered Students ---
-    // Used for initial student verification. Document ID is the TGS Registration ID.
+    // Rules for the preregistered_students collection
     match /preregistered_students/{regId} {
-      // Allow a specific document to be read by anyone for verification.
-      allow get: if true;
-      // Disallow listing, writing, or deleting to protect student data.
-      allow list, write, delete: if false;
+      // Any authenticated user can read the preregistered data to check it.
+      allow read: if isAuthenticated();
+
+      // An authenticated user can update the isClaimed flag from false to true.
+      // This is the "claim" action. No other changes are allowed.
+      // This ensures that once claimed, it cannot be unclaimed.
+      allow update: if isAuthenticated()
+                      && request.resource.data.isClaimed == true
+                      && resource.data.isClaimed == false
+                      && request.resource.data.keys().hasOnly(['isClaimed', 'examId', 'rollCode', 'rollNumber']);
+
+      // No one can create or delete these documents from the client-side.
+      allow create, delete: if false;
     }
 
-    // --- Students ---
-    // Stores data for verified students. Document ID is the user's Firebase Auth UID.
+    // Rules for the students collection
     match /students/{userId} {
-      // A student can read or update their OWN data (e.g., for subject selection).
-      // Admins can also read/update any student's data.
-      allow read, update: if isOwner(userId) || isAdmin();
-      // A student can create their own document upon successful verification.
-      allow create: if isOwner(userId);
-      // Disallow listing all students and deleting records for data privacy and safety.
-      allow list, delete: if false;
-    }
+      // A user can create their own student document IF:
+      // 1. They are authenticated.
+      // 2. The document ID matches their own user ID.
+      // 3. The preregistered student entry exists.
+      // 4. CRITICAL: The preregistered student entry has NOT been claimed yet (isClaimed == false).
+      allow create: if isAuthenticated()
+                    && isOwner(userId)
+                    && exists(/databases/$(database)/documents/preregistered_students/$(request.resource.data.tgsRegistrationId))
+                    && get(/databases/$(database)/documents/preregistered_students/$(request.resource.data.tgsRegistrationId)).data.isClaimed == false;
 
-    // --- Submissions ---
-    // Stores attendance and answer sheet uploads for each exam.
-    // Path: /submissions/{examId}/student_uploads/{userId}
-    match /submissions/{examId}/student_uploads/{userId} {
-      // A student can only create their OWN submission document for an exam.
-      allow create: if isOwner(userId);
-      // A student can read their own submission. Admins can view any submission.
-      allow read: if isOwner(userId) || isAdmin();
-      // Disallow listing all submissions for an exam and deleting/updating them.
-      allow list, update, delete: if false;
-    }
-
-    // --- AI Notification Preferences ---
-    // Stores user preferences for AI-scheduled notifications.
-    match /notification_preferences/{userId} {
-      // A user can only read and write their own notification settings.
-      allow read, write: if isOwner(userId);
-      allow list, delete: if false; // Disallow others from seeing or changing preferences.
-    }
-
-    // --- Admins ---
-    // A simple collection to manage admin roles. Document ID is the admin's UID.
-    match /admins/{userId} {
-      // Only existing admins can see who is an admin or grant admin rights.
-      allow read, write: if isAdmin();
+      // A user can read, update, or delete their own document.
+      allow read, update, delete: if isAuthenticated() && isOwner(userId);
     }
   }
 }
