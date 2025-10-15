@@ -1,9 +1,18 @@
-# Settings to manage and configure a Firebase App Hosting backend.
-# https://firebase.google.com/docs/app-hosting/configure
+# apphosting.yaml
+# This file configures your Firebase App Hosting backend.
 
-# By omitting 'buildConfig' and 'runConfig', App Hosting automatically
-# detects the framework, installs dependencies, and runs build/start commands.
 runConfig:
-  startCommand: npm run start
-buildConfig:
-  buildCommand: npm run build
+  minInstances: 0
+  maxInstances: 10
+  concurrency: 80
+  cpu: 1
+  memoryMiB: 512
+
+env:
+  - variable: NEXT_PUBLIC_FRONTEND_SETTING
+    value: "Some client-side config"
+    availability:
+      - BUILD
+      - RUNTIME
+
+labels: {}
